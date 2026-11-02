@@ -1,0 +1,23 @@
+name: Validate recovery snapshot
+
+on:
+  push:
+    branches:
+      - recovery/**
+  pull_request:
+    branches:
+      - main
+      - recovery/**
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check archived Worker JavaScript syntax
+        run: node --check recovery/worker-audited-snapshot-2026-11-02.js
+      - name: Verify archived Wrangler config exists
+        run: test -s recovery/wrangler-audited-snapshot-2026-11-02.toml
