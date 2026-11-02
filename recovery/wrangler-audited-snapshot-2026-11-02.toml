@@ -1,0 +1,6 @@
+name = "ukaz-co-vis-game"
+main = "worker.js"
+compatibility_date = "2026-10-31"
+
+# Durable Objects and Firebase bindings will be added after
+# the server-side game architecture has been implemented and tested.
