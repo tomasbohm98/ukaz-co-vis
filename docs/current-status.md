@@ -48,3 +48,10 @@ These findings apply to the snapshot only until compared with live code:
 - This is not feature parity: the full original UI, special abilities, secret category, duel/finale, custom questions, persistent stats, and full solo/online map experience remain incomplete.
 - The current frontend is still a migration/test client, not the original UI.
 - Production remains untouched; PR #1 is still draft.
+
+
+## Jednotné vydání celé hry
+
+- Cílový release je definován v [single-release-plan.md](single-release-plan.md).
+- Vývoj se může dělat po ověřitelných modulech, ale uživatelům se nebudou vydávat neúplné režimy. Přepnutí proběhne až jako jeden kompletní release.
+- To zatím není dokončený přesun: původní UI stále není napojené na Cloudflare a chybí významná část pravidel i persistentní data.
