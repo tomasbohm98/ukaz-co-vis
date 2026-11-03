@@ -1,8 +1,18 @@
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 const html=fs.readFileSync("frontend/index.html","utf8");
-const scripts=[...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
-const inline=scripts.filter(m=>!/(?:^|\\s)src\\s*=/.test(m[1])).map(m=>m[2]).filter(x=>x.trim());
+const inline=[];
+let cursor=0;
+while((cursor=html.indexOf("<script",cursor))!==-1){
+  const openEnd=html.indexOf(">",cursor);
+  if(openEnd<0) break;
+  const close=html.indexOf("</script>",openEnd);
+  if(close<0) break;
+  const attrs=html.slice(cursor,openEnd);
+  const source=html.slice(openEnd+1,close);
+  if(!attrs.includes("src=")&&source.trim()) inline.push(source);
+  cursor=close+9;
+}
 if(!inline.length) throw new Error("No inline frontend module found");
 for(const [i,source] of inline.entries()){
   const result=spawnSync(process.execPath,["--check","--input-type=module"],{input:source,encoding:"utf8"});
