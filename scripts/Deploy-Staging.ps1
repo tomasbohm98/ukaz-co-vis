@@ -57,6 +57,27 @@ $site = Join-Path $Work 'staging-site'
 if (Test-Path $site) { Remove-Item $site -Recurse -Force }
 New-Item -ItemType Directory -Path $site | Out-Null
 Copy-Item (Join-Path $Work 'frontend\legacy\*') $site -Recurse -Force
+npm.cmd install --prefix .\frontend\legacy --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw "Instalace frontend knihoven selhala." }
+$vendor = Join-Path $site 'vendor'
+New-Item -ItemType Directory -Force -Path (Join-Path $vendor 'fonts') | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $vendor 'qrcode-generator') | Out-Null
+Copy-Item (Join-Path $Work 'frontend\legacy\node_modules\leaflet\dist') (Join-Path $vendor 'leaflet') -Recurse -Force
+Copy-Item (Join-Path $Work 'frontend\legacy\node_modules\qrcode-generator\qrcode.js') (Join-Path $vendor 'qrcode-generator\qrcode.js') -Force
+foreach ($font in @('anton','manrope','space-mono')) {
+  Copy-Item (Join-Path $Work ('frontend\legacy\node_modules\@fontsource\' + $font)) (Join-Path $vendor ('fonts\' + $font)) -Recurse -Force
+}
+$fontsCss = @'
+@import url("./fonts/anton/400.css");
+@import url("./fonts/space-mono/400.css");
+@import url("./fonts/space-mono/700.css");
+@import url("./fonts/manrope/500.css");
+@import url("./fonts/manrope/700.css");
+@import url("./fonts/manrope/800.css");
+'@
+[System.IO.File]::WriteAllText((Join-Path $vendor 'fonts.css'),$fontsCss,[System.Text.UTF8Encoding]::new($false))
+Remove-Item (Join-Path $site 'package.json') -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $site 'package-lock.json') -ErrorAction SilentlyContinue
 $index = Join-Path $site 'index.html'
 if (-not (Test-Path $index)) { throw "Chybi frontend/legacy/index.html." }
 $html = [System.IO.File]::ReadAllText($index)
