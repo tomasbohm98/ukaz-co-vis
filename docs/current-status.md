@@ -71,3 +71,17 @@ These findings apply to the snapshot only until compared with live code:
 - Added CI dry-run validation for the staging Worker config.
 - **Not yet deployed:** this environment requires the user's local Wrangler Cloudflare login and Git access. No Cloudflare deployment has been claimed or performed from this workspace.
 - The staging release exposes the existing five-mode backend/test UI for early functional testing. It is not feature parity; missing legacy features remain in development.
+
+## Original game recovery and Cloudflare compatibility migration (2026-11-03)
+
+- Recovered the complete original HTML source and committed it as an immutable backup at `backups/original-game/ukaz-co-vis-responsive.html`.
+- Created `frontend/legacy/index.html` from the recovered UI, removing the Firebase SDK script tags and loading the Cloudflare Realtime DB bridge instead.
+- Implemented `legacy-worker.js` with a Durable Object-backed JSON tree partitioned by room and player-stat namespace. Supports GET/PUT/PATCH/DELETE/PUSH, value and child-added polling subscriptions, and compare-and-set transactions.
+- Added focused tests for the legacy data API and extended frontend syntax validation to the complete original HTML and bridge.
+- Added a two-Worker + Pages deployment script for the original UI and the new authoritative API.
+- Added a backup-first playerStats migration script; Firebase data has not yet been imported.
+- CI passed for commit `e2c5c2ba51748ca1b56e77aee166e80c33e506e6` including 24 game-engine tests, six legacy DB tests, frontend syntax and Wrangler dry-run bundles. Later commits are re-running the workflow.
+- **Not yet deployed to Cloudflare:** Wrangler authentication and actual Cloudflare resource provisioning require the user's local Cloudflare session. No live deployment is claimed.
+- **Not yet production-safe:** legacy scoring and some gameplay rules remain in the browser; the compatibility DB is an isolated test bridge, not a public security boundary.
+- **Persistent player statistics not yet migrated:** use `scripts/Migrate-Firebase-Stats-To-Cloudflare.ps1` after staging DB deployment; it saves a local backup and leaves Firebase unchanged.
+- Production Netlify/Firebase traffic remains untouched; PR #1 remains draft and unmerged.
