@@ -1,5 +1,5 @@
 name = "ukaz-co-vis-legacy-db-staging"
-main = "legacy-worker.js"
+main = "../legacy-worker.js"
 compatibility_date = "2026-10-31"
 
 [[durable_objects.bindings]]
