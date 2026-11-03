@@ -1,103 +1,111 @@
-# Ukaž co víš — target production architecture
+# Ukaž co víš — production architecture
 
-Status: target design; not a statement that cloud resources already exist.
+Status: target production design; Cloudflare resources are not yet confirmed as provisioned.
 Branch: `backend/repair-v1`
 
-## Product and deployment goals
+## Operating principle
 
-- Keep the browser client static and deploy it through Netlify.
-- Make Cloudflare the authority for room state, timers, answer validation, scoring and round transitions.
-- Support phones as player controllers and a TV/browser as a read-only display client. A separate moderator device is optional, not required.
-- Keep persistent player/game statistics separate from short-lived live room state.
-- Keep secrets and privileged credentials out of the browser bundle.
-- Use separate development/staging and production resources where practical; never test migrations against production data first.
+Build the final production topology from the beginning. Do not create disposable infrastructure that must later be renamed or replaced. Production resource names, bindings, API contracts, database migrations and deployment workflow should match the final live system.
 
-## Runtime components and responsibilities
+Safety boundary: preparing production resources does not mean routing public traffic to them. Keep the current public traffic path unchanged until source recovery, migration review, integration tests and rollback checks are complete. Use local tests and isolated test rooms/test records; never use real player data for experiments.
 
-| Component | Responsibility | Data lifetime |
-|---|---|---|
-| Netlify | Static web app, versioned frontend assets, deploy previews | Release lifetime |
-| Cloudflare Worker | Authenticated HTTP API, validation, authorization, orchestration | Stateless between requests |
-| Durable Objects | One authoritative actor per room: players, host, phase, timers, answers, bomb holder, drawing/map round state | Live room; expire after configured TTL |
-| D1 | Player profiles, completed matches, per-mode statistics, rivalries, achievements, leaderboard aggregates | Long-term |
-| R2 | User drawings and other binary game assets; optional versioned question/media bundles | Long-term, lifecycle-managed |
-| Cloudflare Queues | Non-critical post-game work: aggregate stats, achievements, cleanup, analytics | Asynchronous/retryable |
-| GitHub Actions | Syntax/tests, build, migration checks, deploy gates | CI/CD |
+## Final runtime components
+
+| Component | Production responsibility |
+|---|---|
+| Netlify | Public static frontend, versioned assets, deploy previews for code review |
+| Cloudflare Worker `ukaz-co-vis-game` | Public game API, validation, authentication, authorization, rate limiting and orchestration |
+| Durable Objects `GAME_ROOMS` | Authoritative live room state, player membership, host role, round phase, deadlines, answers, bomb holder and live drawing/map state |
+| D1 | Player profiles, completed matches, mode statistics, rivalries, achievements and leaderboard data |
+| R2 | Private binary assets such as drawings and approved question media |
+| Cloudflare Queues | Reliable asynchronous processing of completed matches and other non-interactive tasks |
+| GitHub Actions | Build, tests, migration validation and controlled production deployment |
+
+## Product runtime
+
+- Phones are player controllers.
+- A TV/browser is a read-only display client; it cannot answer, start, skip, kick or otherwise mutate a room.
+- A separate moderator device is optional, not required.
+- Worker and Durable Objects own all scoring, answer validation, deadlines, power/risk rules and round transitions.
+- Browser clients send intent only. They never submit authoritative scores or final outcomes.
 
 ## Trust boundaries
 
-1. The browser is untrusted. It sends player intent, never authoritative scores or outcomes.
-2. Worker validates request size, schema, origin, authentication and rate limits before routing.
-3. Durable Object is the sole authority for a room. It decides whether an action is legal and when a round resolves.
-4. Only server-side code writes match results and player statistics to D1.
-5. R2 upload/download access uses short-lived scoped authorization or Worker-mediated access. Do not expose account credentials or broad write tokens.
-6. Queue consumers must be idempotent; retries must not duplicate match statistics or achievements.
+1. Treat every browser request as untrusted.
+2. Worker checks origin, authentication, authorization, payload size/schema and rate limits.
+3. Durable Object is the sole authority for each live room.
+4. Only server-side code writes completed match results and player statistics to D1.
+5. R2 remains private; uploads use short-lived scoped authorization or Worker-mediated access.
+6. Queue consumers are idempotent and safe under retries; duplicate deliveries must not duplicate statistics or achievements.
+7. No Cloudflare API token, signing secret, room credential or privileged key is embedded in frontend assets or committed to Git.
 
-## Room and player flow
+## Room lifecycle
 
-- Create room: Worker validates request and applies IP-based creation throttling; creates/addresses a room Durable Object and returns a room code plus host credential once.
-- Join/reconnect: room issues a per-player credential; credentials are stored client-side only as needed and never logged.
-- State: each client polls or subscribes through the supported room transport; response is role-aware and never reveals answer keys or other players' pending answers.
-- Action: client sends an intent with its player credential. Durable Object validates membership, role, phase, deadline and action schema.
-- Round resolution: server computes points, penalties, streaks, risk and power effects. Client displays the result; it cannot alter it.
-- End match: Durable Object emits one idempotent completion event. Queue/D1 persistence records the result and updates aggregates.
-- TV mode: display client has a read-only room credential/scope. It cannot answer, start, skip, kick or mutate room state.
+1. Worker validates room creation and applies IP-based throttling.
+2. A Durable Object owns the room. Host/player credentials are returned once and are never logged.
+3. Join/reconnect validates the per-player credential.
+4. State responses are role-aware and never expose answer keys or other players' pending answers.
+5. Every action is checked against membership, role, phase, deadline and action schema.
+6. Durable Object calculates points, penalties, streaks, risk and power effects.
+7. Match completion produces one versioned, idempotent event for persistence.
+8. Room state expires according to the configured room TTL; completed match history remains in D1.
 
-## D1 data model — planned
+## D1 logical schema — planned
 
-Use migrations checked into the repository. Initial logical tables:
+Use checked-in, ordered SQL migrations. Proposed tables:
 
 - `players`: stable internal player ID, display name/profile metadata, created/updated timestamps.
-- `player_auth`: credential hashes/provider subject references; never store raw room tokens.
-- `matches`: room/match ID, timestamps, mode, settings snapshot, status, schema version.
-- `match_players`: match ID, player ID, placement, score, penalties, correct answers, duration.
+- `player_auth`: credential hashes/provider subject references; never raw room tokens.
+- `matches`: match ID, timestamps, mode, settings snapshot, status and schema version.
+- `match_players`: match ID, player ID, placement, score, penalties, correct answers and duration.
 - `player_mode_stats`: player ID + mode, games, wins, score totals, best streak and updated timestamp.
-- `rivalries`: normalized player pair, games together, wins per side, last played.
-- `achievements`: achievement definitions/versioned keys.
-- `player_achievements`: player ID, achievement key, earned timestamp, source match ID.
-- `leaderboard_snapshots` (optional): precomputed period/ranking snapshots if live aggregation becomes expensive.
-- `processed_events`: unique event ID for idempotent queue processing.
+- `rivalries`: normalized player pair, games together, wins per side and last played.
+- `achievements`: versioned achievement definitions/keys.
+- `player_achievements`: player ID, achievement key, earned timestamp and source match ID.
+- `leaderboard_snapshots`: optional precomputed period/ranking snapshots if query load requires them.
+- `processed_events`: unique event IDs for idempotent queue processing.
 
-Do not create the production database or freeze final columns until the match/result contract and player identity model are agreed and covered by tests.
+Finalize columns only after the match-result contract and player identity model are agreed and tested. Do not create a production schema that the game cannot yet populate correctly.
 
-## R2 layout — planned
+## R2 object layout — planned
 
-Use private buckets by environment. Store objects under opaque, non-guessable keys, for example:
+Keep the bucket private. Example opaque key families:
 - `drawings/{matchId}/{roundId}/{assetId}`
 - `question-media/{contentVersion}/{assetId}`
 
-Keep metadata and ownership in D1. Validate file type, byte size, dimensions and ownership before accepting uploads. Add retention/lifecycle rules for temporary drawings. Do not place secrets in object metadata.
+Keep ownership/metadata in D1. Validate type, size, dimensions and ownership before accepting uploads. Define retention for temporary drawings. Do not put secrets in object metadata.
 
 ## Queues — planned
 
-Start with one queue for completed-match processing only if persistence work needs to leave the room request path. Message contains a versioned event ID and match ID, not trusted client scores. Consumer reloads/validates the authoritative result, writes D1 in a transaction, records `processed_events`, and safely tolerates duplicate delivery. Add dead-letter handling and retry visibility before production.
+Use a queue for completed-match persistence if that work should not block room actions. Messages carry a versioned event ID and match ID, never trusted client scores. Consumer reloads/validates the authoritative result, writes D1 transactionally, records `processed_events`, and tolerates duplicate delivery. Add retry and dead-letter visibility before enabling production traffic.
 
-## Environment and configuration
+## Production naming and configuration
 
-- Use distinct Worker names, D1 databases, R2 buckets, queues and Durable Object namespaces for staging and production.
-- Keep non-secret resource identifiers in environment-specific Wrangler configuration.
-- Store API tokens, signing keys and other secrets only as Cloudflare Worker secrets or GitHub environment secrets with least privilege.
-- Browser-visible config may contain only public endpoints and non-secret feature flags.
-- Never commit `.dev.vars`, API tokens, private keys, player tokens or production data.
-- Use a read-only Cloudflare token for audits. A separate narrowly scoped deployment token is required only when automated deployment is deliberately enabled.
+- Establish final production names and bindings once, then keep them stable.
+- Use separate local/test data and isolated test rooms. Do not create a second disposable production-shaped stack unless Cloudflare's migration/test requirements make it necessary.
+- Keep resource identifiers in Wrangler configuration; keep secrets in Cloudflare Worker secrets or protected GitHub environment secrets.
+- Never commit `.dev.vars`, tokens, private keys, player credentials or production data.
+- Use the existing read-only token for audits only. A separate narrowly scoped deployment token is needed only if GitHub Actions is authorized to deploy.
+- Production database migrations are versioned, reviewed and applied deliberately. Never guess existing Durable Object migration history.
 
-## Release gates
+## Production activation gates
 
-1. Recover and commit the actual frontend source; remove the current missing-Firebase-config failure.
-2. Define and test a stable API contract between frontend and Worker.
-3. Verify the live Worker source, bindings and Durable Object migration history before any production change.
-4. Provision staging resources and bind them to the staging Worker.
-5. Run real Cloudflare Durable Object tests and multi-device end-to-end tests for every mode.
-6. Verify TV display-only permissions, reconnects, deadlines, abuse controls, CORS and secret handling.
-7. Add D1 migrations and idempotent match persistence; test restore/rollback strategy.
-8. Add R2 upload lifecycle and Queue consumer only when their contracts and tests are ready.
-9. Deploy staging, test, then production with a documented rollback version.
-10. Promote the PR from draft only after all release gates are satisfied.
+1. Recover the actual frontend source and remove the current missing-Firebase-config failure.
+2. Define and test a stable versioned API contract between frontend and Worker.
+3. Read the live Cloudflare Worker source, bindings, account resources and Durable Object migration history.
+4. Reconcile the candidate Worker and migration with the live environment before changing anything.
+5. Configure final production resource names/bindings for Worker, Durable Objects, D1, R2 and Queues. Create resources only after the account and intended names are confirmed.
+6. Implement D1 migrations and idempotent match persistence; verify backup/restore.
+7. Implement R2 upload authorization/lifecycle and Queue retry/dead-letter behavior.
+8. Run real Cloudflare Durable Object and multi-device tests for every mode, including reconnects and TV read-only permissions.
+9. Verify CORS, abuse controls, secret handling, rate limits, logs and rollback version.
+10. Deploy the final build but keep public traffic on the existing path until smoke tests pass; then switch traffic deliberately.
+11. Promote the PR from draft only when all gates are satisfied.
 
-## Current known blockers
+## Current blockers
 
-- The repository candidate contains Worker code and Node regression tests, but no complete frontend source.
-- The candidate Wrangler file declares a Durable Object binding and a first-class migration. This migration must not be applied to production until live migration history is read and compared.
-- D1, R2 and Queues are target components, not yet provisioned or bound.
-- Existing live Cloudflare configuration and production traffic path have not been verified.
-- Node tests use a Durable Object test double; they do not replace tests against the real Cloudflare runtime.
+- The repository candidate has Worker code and Node regression tests, but no complete frontend source.
+- The candidate Wrangler file declares a Durable Object binding and a first-class migration. It must not be applied until the live migration history is read and reconciled.
+- D1, R2 and Queues are planned components; their live resource IDs and bindings have not been confirmed.
+- Live Cloudflare Worker source, bindings and public traffic path have not been verified.
+- Node tests use a Durable Object test double; they are not real Cloudflare runtime or multi-device tests.
