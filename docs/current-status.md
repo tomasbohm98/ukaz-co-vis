@@ -1,6 +1,6 @@
 # Current status
 
-Last reviewed: 2026-11-02
+Last reviewed: 2026-11-03
 
 ## Verified
 
@@ -38,3 +38,13 @@ These findings apply to the snapshot only until compared with live code:
 3. Resolve existing Durable Object migrations and bindings without resetting production data.
 4. Fix and test the complete room lifecycle and every game mode.
 5. Deploy only after compatibility and rollback checks.
+
+
+## Full legacy game migration
+
+- A source-level inventory and detailed migration spec have been added from the original 680 KB responsive HTML.
+- Weighted migration progress is tracked in [migration-progress.md](migration-progress.md): current estimate 22%.
+- Server-authoritative category voting and pause/resume controls are implemented and covered by tests; frontend controls are wired.
+- This is not feature parity: the full original UI, special abilities, secret category, duel/finale, custom questions, persistent stats, and full solo/online map experience remain incomplete.
+- The current frontend is still a migration/test client, not the original UI.
+- Production remains untouched; PR #1 is still draft.
