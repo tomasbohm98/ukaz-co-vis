@@ -45,3 +45,28 @@ Additional regression coverage and targeted fixes were committed to this candida
 - The existing frontend is not in this repository candidate and has not been migrated to this API.
 
 The expanded GitHub Actions checks were triggered for the updated PR head. A successful workflow run validates only the checks in the workflow; it does not establish production readiness.
+
+
+## Release-blocker remediation update — 2026-11-03
+
+### Backend changes committed
+- Quiz answers are collected per player. Duplicate submissions are rejected; the round is revealed and scored only when every active player has answered, or when the round deadline fires.
+- Public room state exposes only aggregate answer progress and whether the requesting player has answered; pending answer choices and correctness remain private until reveal.
+- Request JSON parsing now enforces a 16 KiB limit and rejects malformed JSON.
+- Room creation is rate-limited per client IP through a dedicated Durable Object limiter; authenticated player actions and joins are rate-limited in the room Durable Object.
+- Drawing stroke payloads are bounded and validated before coordinate normalization.
+- Rooms receive a six-hour expiry and Durable Object alarms schedule both round deadlines and room expiry; expired storage is deleted.
+- HTTP route forwarding now explicitly creates a Request for Durable Object calls.
+- Tests include synchronized quiz submission, duplicate answers, quiz deadline resolution, room expiry, malformed payloads and an HTTP API lifecycle using a Durable Object test double.
+
+### Automated checks
+GitHub Actions completed successfully for the latest backend branch head at commit `59386ba7ea3f670e8171d3f33673725dc5ed7d2c`. This confirms the repository workflow's syntax and Node test checks. The integration test uses a Durable Object test double, not a live Cloudflare account/runtime.
+
+### Remaining release blocker
+The repository contains only `frontend/README.md`, not the deployed frontend source. The deployed Netlify page currently renders a "Doplň Firebase config" / "Chybí nastavení" state, so the existing client cannot be safely migrated or verified from this repository. The frontend must be supplied/retrieved before this fifth item can be closed.
+
+### Still not production verified
+- No live Cloudflare Worker source/bindings/DO migration history was read.
+- No real Cloudflare Durable Object deployment or multi-device end-to-end test was run.
+- The candidate Wrangler migration must not be applied until compared with live migration history.
+- The PR remains draft; no merge or deployment was performed.
