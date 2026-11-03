@@ -22,3 +22,30 @@ const client=fs.readFileSync("frontend/cloudflare-client.js","utf8");
 const result=spawnSync(process.execPath,["--check","--input-type=module"],{input:client,encoding:"utf8"});
 if(result.status!==0){process.stderr.write(result.stderr||result.stdout);throw new Error("Cloudflare client syntax check failed");}
 console.log("Frontend module syntax OK");
+
+const legacy=fs.readFileSync("frontend/legacy/index.html","utf8");
+if(legacy.includes("firebase-app-compat.js")||legacy.includes("firebase-database-compat.js")) throw new Error("Legacy frontend still loads Firebase SDK");
+if(!legacy.includes("./legacy-firebase-bridge.js")||!legacy.includes("__LEGACY_DB_URL__")) throw new Error("Legacy frontend is missing its Cloudflare DB bridge");
+const legacyInline=[];
+cursor=0;
+while((cursor=legacy.indexOf("<script",cursor))!==-1){
+  const openEnd=legacy.indexOf(">",cursor);
+  if(openEnd<0) break;
+  const close=legacy.indexOf("</script>",openEnd);
+  if(close<0) break;
+  const attrs=legacy.slice(cursor,openEnd);
+  const source=legacy.slice(openEnd+1,close);
+  const typeMatch=attrs.match(/type=["']([^"']+)["']/i);
+  const jsType=!typeMatch||/^(text|application)\/(javascript|ecmascript)$/i.test(typeMatch[1]);
+  if(!attrs.includes("src=")&&jsType&&source.trim()) legacyInline.push(source);
+  cursor=close+9;
+}
+if(!legacyInline.length) throw new Error("No legacy inline scripts found");
+for(const [i,source] of legacyInline.entries()){
+  const result=spawnSync(process.execPath,["--check","--input-type=module"],{input:source,encoding:"utf8"});
+  if(result.status!==0){process.stderr.write(result.stderr||result.stdout);throw new Error("Legacy inline script "+i+" failed syntax check");}
+}
+const bridge=fs.readFileSync("frontend/legacy/legacy-firebase-bridge.js","utf8");
+const bridgeCheck=spawnSync(process.execPath,["--check","--input-type=module"],{input:bridge,encoding:"utf8"});
+if(bridgeCheck.status!==0){process.stderr.write(bridgeCheck.stderr||bridgeCheck.stdout);throw new Error("Legacy Cloudflare bridge syntax check failed");}
+console.log("Legacy frontend and Cloudflare bridge syntax OK");
