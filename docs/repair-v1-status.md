@@ -1,72 +1,52 @@
-# Backend repair v1 — candidate, not production
+# Backend repair v1 — candidate status
 
 Branch: `backend/repair-v1`
-Source: archived snapshot `recovery/worker-audited-snapshot-2026-11-02.js` (blob SHA `1eb1b7d74537d71f97f69e2c6e8d49f2944c5f00`). It has not been verified against the deployed Worker.
+Pull request: #1 (draft; not merged)
+Candidate head: `b8b0ed7b7a9e6ef9149effecb12a1c60d40dbfdf`
 
-## Changes applied
+## Implemented in the candidate
 
-- Host bearer-token identity resolves to the host's actual player UUID.
-- Map guesses, anagram/drawing guesses and drawing strokes reject submissions after the authoritative deadline.
-- Next-round handling initializes the selected mode (quiz, bomb, anagram, drawing or blind map) rather than always creating a quiz question.
-- Bomb mode can advance from the exploded phase and uses the configured room round count.
-- Candidate Wrangler configuration declares the `GAME_ROOMS` Durable Object binding and a `v1` class migration.
-- Node tests cover host identity, invalid bearer tokens and bomb round continuation.
-- GitHub Actions workflow was expanded to run syntax checks and the Node test suite.
+- Host bearer-token identity resolves to the host player's actual ID.
+- Mode-aware round initialization and bomb continuation.
+- Authoritative deadline checks for map, anagram and drawing submissions.
+- Quiz answers are collected per active player and resolved together when everyone answers or the deadline expires.
+- Duplicate answers are rejected; pending answers and answer keys remain private in public room state.
+- Request JSON is capped at 16 KiB and malformed payloads are rejected.
+- Rate limiting covers room creation, joins and authenticated actions.
+- Drawing stroke payloads are bounded and validated.
+- Rooms expire after six hours; Durable Object alarms handle round deadlines and abandoned-room cleanup.
+- HTTP forwarding creates explicit Request objects for Durable Object calls.
+- Regression tests cover game rules, authorization, malformed input, expiry and API lifecycle using a Durable Object test double.
 
-## Remaining work before release
+## Latest automated validation
 
-- Compare the candidate source with the live Cloudflare Worker and deployed frontend. Neither has been retrieved yet.
-- Change quiz answer collection to wait for all active players or the deadline before revealing results.
-- Add abandoned-room expiry, rate limits/abuse protections and broader room/mode integration tests.
-- Inspect the existing Durable Object namespace, class registration and migration history before selecting any production migration. Never apply the candidate migration blindly.
-- Confirm API compatibility and migrate the frontend to use this Worker before changing the production traffic path.
+- GitHub Actions run: `41628810752`
+- Result: `success`
+- Job: `test`
+- Checks: Worker syntax, focused Node tests, archived snapshot syntax.
+- This validates the repository workflow only. It is not a live Cloudflare runtime or multi-device end-to-end test.
 
-## Validation and deployment status
+## Target architecture
 
-- The focused test suite is committed, but no completed GitHub Actions result has been retrieved in this session. Do not treat CI as passed until the workflow reports success.
-- Nothing in this branch has been deployed. Production Worker, Netlify frontend, D1, R2 and Queues remain unchanged.
+The planned full architecture is documented in [target-architecture.md](target-architecture.md): Netlify frontend; Cloudflare Worker API; Durable Objects for authoritative live rooms; D1 for long-term statistics; R2 for binary assets; Queues for idempotent asynchronous match processing; GitHub Actions for validation and controlled deployment.
 
+## Release blockers
 
-## Full component audit — 2026-11-03
+1. **Frontend source missing:** repository has only `frontend/README.md`; the deployed Netlify page was observed showing a missing Firebase configuration state. The actual `index.html` and JavaScript/assets must be recovered before the client can be migrated.
+2. **Live Cloudflare state unknown:** Worker source, bindings, account resources and Durable Object migration history have not been verified. Do not apply the candidate `v1` migration blindly.
+3. **No staging resources yet:** D1, R2 and Queues are target components, not provisioned/bound in this candidate.
+4. **No production-like integration tests:** use real Cloudflare Durable Objects and multiple devices before release.
+5. **No release:** PR remains draft; no merge or production deployment has been performed.
 
-Additional regression coverage and targeted fixes were committed to this candidate:
+## Next implementation sequence
 
-- Question selection now applies the 75% reuse threshold to the active category/pool rather than the entire global bank. Before the threshold, unused questions are selected; after it, repeats are permitted.
-- Correct answers now charge the special ability even when risk points are disabled. The special ability is consumed after use.
-- Regression tests now cover host identity, invalid bearer tokens, special ability charge/use, risk stake loss, map coordinate validation and duplicate guesses, drawing permissions and coordinate bounds, late/empty guesses, host-only controls, bomb continuation/holder checks, and public answer-key privacy.
+1. Recover frontend source and define the versioned Worker API contract.
+2. Read-only audit of live Cloudflare Worker, bindings and migration history.
+3. Provision isolated staging resources and bind staging Worker.
+4. Complete frontend integration and all-mode multi-device tests.
+5. Add D1 schema/migrations and idempotent match persistence.
+6. Add R2 upload flow and Queue consumer with retry/dead-letter handling.
+7. Validate security, TV read-only access, reconnects, backups and rollback.
+8. Only then promote PR and deploy production.
 
-### Known blockers still present
-
-- Quiz mode currently reveals the round after the first player's answer; it does not collect answers from every active player before revealing. This is a core multiplayer defect and remains a release blocker.
-- Request payload size/schema validation and rate limiting are incomplete.
-- Abandoned-room cleanup/expiry is not implemented.
-- Full end-to-end testing against a real Cloudflare Durable Object runtime and the actual frontend has not been performed.
-- Live Cloudflare Worker source, bindings and Durable Object migration history remain unverified.
-- The existing frontend is not in this repository candidate and has not been migrated to this API.
-
-The expanded GitHub Actions checks were triggered for the updated PR head. A successful workflow run validates only the checks in the workflow; it does not establish production readiness.
-
-
-## Release-blocker remediation update — 2026-11-03
-
-### Backend changes committed
-- Quiz answers are collected per player. Duplicate submissions are rejected; the round is revealed and scored only when every active player has answered, or when the round deadline fires.
-- Public room state exposes only aggregate answer progress and whether the requesting player has answered; pending answer choices and correctness remain private until reveal.
-- Request JSON parsing now enforces a 16 KiB limit and rejects malformed JSON.
-- Room creation is rate-limited per client IP through a dedicated Durable Object limiter; authenticated player actions and joins are rate-limited in the room Durable Object.
-- Drawing stroke payloads are bounded and validated before coordinate normalization.
-- Rooms receive a six-hour expiry and Durable Object alarms schedule both round deadlines and room expiry; expired storage is deleted.
-- HTTP route forwarding now explicitly creates a Request for Durable Object calls.
-- Tests include synchronized quiz submission, duplicate answers, quiz deadline resolution, room expiry, malformed payloads and an HTTP API lifecycle using a Durable Object test double.
-
-### Automated checks
-GitHub Actions completed successfully for the latest backend branch head at commit `59386ba7ea3f670e8171d3f33673725dc5ed7d2c`. This confirms the repository workflow's syntax and Node test checks. The integration test uses a Durable Object test double, not a live Cloudflare account/runtime.
-
-### Remaining release blocker
-The repository contains only `frontend/README.md`, not the deployed frontend source. The deployed Netlify page currently renders a "Doplň Firebase config" / "Chybí nastavení" state, so the existing client cannot be safely migrated or verified from this repository. The frontend must be supplied/retrieved before this fifth item can be closed.
-
-### Still not production verified
-- No live Cloudflare Worker source/bindings/DO migration history was read.
-- No real Cloudflare Durable Object deployment or multi-device end-to-end test was run.
-- The candidate Wrangler migration must not be applied until compared with live migration history.
-- The PR remains draft; no merge or deployment was performed.
+See [target-architecture.md](target-architecture.md) for component responsibilities, trust boundaries, data model and release gates.
