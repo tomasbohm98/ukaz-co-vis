@@ -54,3 +54,17 @@ for(const external of ["fonts.googleapis.com","unpkg.com/leaflet","cdn.jsdelivr.
   if(legacy.includes(external)) throw new Error("Legacy frontend still loads external asset: "+external);
 }
 if(!legacy.includes("./vendor/leaflet/leaflet.js")||!legacy.includes("./vendor/qrcode-generator/qrcode.js")||!legacy.includes("./vendor/fonts.css")) throw new Error("Legacy frontend local vendor assets are not configured");
+
+const vendorFiles=[
+  "frontend/legacy/node_modules/leaflet/dist/leaflet.js",
+  "frontend/legacy/node_modules/leaflet/dist/leaflet.css",
+  "frontend/legacy/node_modules/qrcode-generator/qrcode.js",
+  "frontend/legacy/node_modules/@fontsource/anton/400.css",
+  "frontend/legacy/node_modules/@fontsource/space-mono/400.css",
+  "frontend/legacy/node_modules/@fontsource/space-mono/700.css",
+  "frontend/legacy/node_modules/@fontsource/manrope/500.css",
+  "frontend/legacy/node_modules/@fontsource/manrope/700.css",
+  "frontend/legacy/node_modules/@fontsource/manrope/800.css"
+];
+for(const file of vendorFiles) if(!fs.existsSync(file)) throw new Error("Missing self-hosted frontend dependency: "+file);
+console.log("Self-hosted vendor dependencies OK");
