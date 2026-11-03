@@ -88,18 +88,18 @@ Use a queue for completed-match persistence if that work should not block room a
 - Use the existing read-only token for audits only. A separate narrowly scoped deployment token is needed only if GitHub Actions is authorized to deploy.
 - Production database migrations are versioned, reviewed and applied deliberately. Never guess existing Durable Object migration history.
 
-## Production activation gates
+## Direct production rebuild and activation gates
 
 1. Recover the actual frontend source and remove the current missing-Firebase-config failure.
 2. Define and test a stable versioned API contract between frontend and Worker.
 3. Read the live Cloudflare Worker source, bindings, account resources and Durable Object migration history.
-4. Reconcile the candidate Worker and migration with the live environment before changing anything.
-5. Configure final production resource names/bindings for Worker, Durable Objects, D1, R2 and Queues. Create resources only after the account and intended names are confirmed.
-6. Implement D1 migrations and idempotent match persistence; verify backup/restore.
+4. Reconcile the candidate Worker and migration with the live environment before changing anything. Since downtime is acceptable, replace the existing deployment directly when ready rather than maintaining a duplicate stack.
+5. Configure the final production Worker, Durable Objects, D1, R2 and Queues. Create resources only after the account and intended names are confirmed.
+6. Implement D1 migrations and idempotent match persistence; take a backup before destructive schema changes and verify restore/rollback.
 7. Implement R2 upload authorization/lifecycle and Queue retry/dead-letter behavior.
-8. Run real Cloudflare Durable Object and multi-device tests for every mode, including reconnects and TV read-only permissions.
+8. Run real Cloudflare Durable Object and multi-device tests using isolated test rooms in the final environment, including reconnects and TV read-only permissions.
 9. Verify CORS, abuse controls, secret handling, rate limits, logs and rollback version.
-10. Deploy the final build but keep public traffic on the existing path until smoke tests pass; then switch traffic deliberately.
+10. Deploy directly to the final production services. A planned maintenance window/downtime is acceptable; restore service only after smoke tests pass.
 11. Promote the PR from draft only when all gates are satisfied.
 
 ## Current blockers
