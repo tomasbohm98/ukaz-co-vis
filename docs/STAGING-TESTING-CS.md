@@ -27,7 +27,7 @@ Potom spusť:
     Set-ExecutionPolicy -Scope Process Bypass
     .\scripts\Deploy-Staging.ps1
 
-Skript stáhne větev backend/repair-v1, nasadí staging Worker, ověří /api/health, připraví frontend s automaticky nastavenou adresou API a publikuje testovací web na Cloudflare Pages.
+Skript použije checkout větve backend/repair-v1, nasadí staging Worker, ověří /api/health, připraví frontend s automaticky nastavenou adresou API a publikuje testovací web na Cloudflare Pages.
 
 ## Aktuální rozsah testovací verze
 
