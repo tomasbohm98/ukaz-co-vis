@@ -25,3 +25,23 @@ Source: archived snapshot `recovery/worker-audited-snapshot-2026-11-02.js` (blob
 
 - The focused test suite is committed, but no completed GitHub Actions result has been retrieved in this session. Do not treat CI as passed until the workflow reports success.
 - Nothing in this branch has been deployed. Production Worker, Netlify frontend, D1, R2 and Queues remain unchanged.
+
+
+## Full component audit — 2026-11-03
+
+Additional regression coverage and targeted fixes were committed to this candidate:
+
+- Question selection now applies the 75% reuse threshold to the active category/pool rather than the entire global bank. Before the threshold, unused questions are selected; after it, repeats are permitted.
+- Correct answers now charge the special ability even when risk points are disabled. The special ability is consumed after use.
+- Regression tests now cover host identity, invalid bearer tokens, special ability charge/use, risk stake loss, map coordinate validation and duplicate guesses, drawing permissions and coordinate bounds, late/empty guesses, host-only controls, bomb continuation/holder checks, and public answer-key privacy.
+
+### Known blockers still present
+
+- Quiz mode currently reveals the round after the first player's answer; it does not collect answers from every active player before revealing. This is a core multiplayer defect and remains a release blocker.
+- Request payload size/schema validation and rate limiting are incomplete.
+- Abandoned-room cleanup/expiry is not implemented.
+- Full end-to-end testing against a real Cloudflare Durable Object runtime and the actual frontend has not been performed.
+- Live Cloudflare Worker source, bindings and Durable Object migration history remain unverified.
+- The existing frontend is not in this repository candidate and has not been migrated to this API.
+
+The expanded GitHub Actions checks were triggered for the updated PR head. A successful workflow run validates only the checks in the workflow; it does not establish production readiness.
