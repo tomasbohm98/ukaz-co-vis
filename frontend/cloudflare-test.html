@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#10111a"><title>Ukaž co víš — online test</title>
+<style>
+:root{color-scheme:dark;--bg:#10111a;--panel:#1b1d2b;--line:#34364a;--gold:#f5c451;--muted:#a6a8ba;--green:#3bd69a;--red:#ff657c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#29243b 0,#10111a 55%);color:#fff;font:16px system-ui,sans-serif;min-height:100vh}
+main{width:min(100% - 28px,850px);margin:auto;padding:24px 0 56px}.brand{text-align:center;margin:8px 0 22px}.brand small{color:var(--gold);letter-spacing:.18em;font-weight:800}.brand h1{margin:5px 0;font-size:clamp(30px,6vw,48px)}.brand p{color:var(--muted);margin:0}
+.panel{background:rgba(27,29,43,.96);border:1px solid var(--line);border-radius:18px;padding:20px;margin:14px 0;box-shadow:0 12px 36px #0003}
+h2{font-size:20px;margin:0 0 14px}label{display:block;color:var(--muted);font-size:13px;margin:10px 0 5px}
+input,select,button{font:inherit;border-radius:11px;padding:12px;border:1px solid var(--line);width:100%;background:#11131e;color:#fff}
+button{background:linear-gradient(135deg,#f8d16d,#d99a25);color:#17120a;font-weight:800;border:0;cursor:pointer;margin-top:10px}
+button.secondary{background:#292c40;color:#fff;border:1px solid #454960}button:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.code{font-size:36px;letter-spacing:.16em;text-align:center;color:var(--gold);font-weight:900}
+.muted{color:var(--muted)}.status{min-height:24px;color:var(--gold);margin-top:10px}.players{display:flex;flex-wrap:wrap;gap:8px}.player{padding:8px 11px;background:#292c40;border-radius:30px;border:1px solid #41445b}
+.question{font-size:clamp(21px,4vw,30px);font-weight:800;line-height:1.25;margin:10px 0 20px}.answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}.answers button{margin:0;min-height:64px;background:#303349;color:white;border:1px solid #4b4e68}.answers button:disabled{opacity:.7}
+.hidden{display:none!important}.pill{display:inline-block;padding:5px 9px;border-radius:30px;background:#2b2d41;color:var(--gold);font-size:12px;font-weight:800}
+#progress{color:var(--muted);font-size:13px}#feedback{font-weight:700;margin-top:14px}footer{text-align:center;color:#77798c;font-size:12px;margin-top:22px}
+@media(max-width:520px){main{width:min(100% - 20px,850px);padding-top:12px}.panel{padding:15px}.answers{grid-template-columns:1fr}.row{flex-direction:column;align-items:stretch}}
+</style></head><body><main>
+<header class="brand"><small>ONLINE MULTIPLAYER</small><h1>UKAŽ, CO VÍŠ!</h1><p>Testovací klient napojený na Cloudflare Durable Objects</p></header>
+<section id="connect" class="panel">
+<h2>Vstup do hry</h2>
+<label>Jméno hráče</label><input id="name" maxlength="24" placeholder="Např. Karel" autocomplete="nickname">
+<div class="grid"><div><button id="create">Vytvořit místnost</button></div><div><label>Kód místnosti</label><input id="code" maxlength="6" placeholder="6 znaků" autocapitalize="characters"><button id="join" class="secondary">Připojit se</button></div></div>
+<div class="status" id="connectStatus" role="status"></div>
+</section>
+<section id="lobby" class="panel hidden">
+<div class="row"><div><span class="muted">KÓD MÍSTNOSTI</span><div class="code" id="roomCode">------</div></div><div><span class="pill" id="role">HRÁČ</span><p id="phaseText" class="muted">Čeká se na hráče</p></div></div>
+<h2>Hráči</h2><div class="players" id="players"></div>
+<div id="hostControls" class="hidden"><label>Herní režim</label><select id="mode"><option value="quiz">Kvíz</option><option value="bomb">Bomba</option><option value="anagram">Přesmyčky</option><option value="blind_map">Slepá mapa</option><option value="drawing">Kreslení</option></select>
+<div class="grid"><div><label>Počet kol</label><select id="rounds"><option>5</option><option>10</option><option>15</option></select></div><div><label>Čas na kolo (s)</label><select id="time"><option>20</option><option>30</option><option>45</option><option>60</option></select></div></div>
+<button id="start">Spustit hru</button><button id="next" class="secondary hidden">Další kolo</button></div>
+<button id="leave" class="secondary">Opustit místnost</button><div class="status" id="lobbyStatus" role="status"></div>
+</section>
+<section id="game" class="panel hidden">
+<div class="row"><span class="pill" id="modeLabel">KVÍZ</span><span id="roundLabel" class="muted">1. kolo</span><span id="timer" class="muted"></span></div>
+<div id="question" class="question">Čekám na otázku…</div>
+<div id="answers" class="answers"></div>
+<div id="guessBox" class="hidden"><div class="row"><input id="guess" placeholder="Tvoje odpověď"><button id="sendGuess">Odeslat</button></div></div>
+<div id="mapBox" class="hidden"><p class="muted">Slepá mapa: testovací souřadnicový vstup (zeměpisná šířka, délka).</p><div class="row"><input id="lat" type="number" step="any" placeholder="50.087"><input id="lng" type="number" step="any" placeholder="14.421"></div><button id="sendMap">Odeslat tip</button></div>
+<div id="drawBox" class="hidden"><p class="muted">Kreslení: kreslící plocha bude doplněna v další iteraci; backend přijímá tahy přes API.</p></div>
+<div id="result" class="status"></div><p id="progress"></p>
+<h2>Průběžné skóre</h2><div id="scores" class="players"></div>
+</section><footer>Testovací rozhraní — skóre, otázky a vyhodnocení řídí server.</footer>
+</main>
+<script type="module">
+import {UkazCloudflareClient} from "./cloudflare-client.js";
+// Set UKAZ_API_URL to the deployed game Worker URL before publishing.
+const API_URL=window.UKAZ_API_URL||"https://ukaz-co-vis-game.tomas-bohm98.workers.dev";
+const $=id=>document.getElementById(id);
+let api=new UkazCloudflareClient({baseUrl:API_URL,onError:e=>show("connectStatus",e.message)});
+let code=null,role=null,playerId=null,polling=false,lastState=null,token=null,pollHandle=null;
+function show(id,msg){$(id).textContent=msg||""}
+function section(id,yes){$(id).classList.toggle("hidden",!yes)}
+function saveSession(){try{sessionStorage.setItem("ukaz-room",JSON.stringify({code,role,playerId,token}))}catch{}}
+function clearSession(){if(pollHandle)clearInterval(pollHandle);pollHandle=null;code=role=playerId=token=null;api.setToken(null);try{sessionStorage.removeItem("ukaz-room")}catch{}section("connect",true);section("lobby",false);section("game",false)}
+async function enter(data,kind){code=data.roomCode;role=kind;playerId=data.playerId;token=kind==="host"?data.hostToken:data.playerToken;api.setToken(token);saveSession();$("roomCode").textContent=code;$("role").textContent=kind==="host"?"MODERÁTOR":"HRÁČ";section("connect",false);section("lobby",true);section("hostControls",kind==="host");show("lobbyStatus","Připojeno. Pošli kód ostatním hráčům.");await refresh();if(pollHandle)clearInterval(pollHandle);pollHandle=setInterval(refresh,1000)}
+async function create(){try{show("connectStatus","Zakládám místnost…");const d=await api.createRoom($("name").value.trim()||"Moderátor");await enter(d,"host")}catch(e){show("connectStatus",e.message)}}
+async function join(){try{show("connectStatus","Připojuji…");const d=await api.joinRoom($("code").value.trim().toUpperCase(),$("name").value.trim());await enter(d,"player")}catch(e){show("connectStatus",e.message)}}
+async function act(type,extra={}){try{const d=await api.action(code,type,extra);render(d.state);return d}catch(e){show("lobbyStatus",e.message);show("result",e.message)}}
+async function refresh(){if(!code||polling)return;polling=true;try{render(await api.state(code))}catch(e){show("lobbyStatus",e.message)}finally{polling=false}}
+function render(s){lastState=s;section("lobby",s.phase==="lobby");section("game",s.phase!=="lobby");$("roomCode").textContent=s.roomCode;$("phaseText").textContent=s.phase==="lobby"?"Čeká se na spuštění":s.phase==="end"?"Hra skončila":"Hra probíhá";$("players").innerHTML=s.players.map(p=>'<span class="player">'+esc(p.name)+(p.id===s.viewer.id?" (ty)":"")+' · '+p.score+' b.</span>').join("");$("scores").innerHTML=[...s.players].sort((a,b)=>b.score-a.score).map(p=>'<span class="player">'+esc(p.name)+' · '+p.score+' b.</span>').join("");section("start",false);$("start").classList.toggle("hidden",!(role==="host"&&s.phase==="lobby"));$("next").classList.toggle("hidden",!(role==="host"&&["reveal","timeout","round_end","exploded","end"].includes(s.phase)));$("roundLabel").textContent=s.round+". kolo";$("modeLabel").textContent=({quiz:"KVÍZ",bomb:"BOMBA",anagram:"PŘESMYČKY",blind_map:"SLEPÁ MAPA",drawing:"KRESLENÍ"})[s.mode]||"ČEKÁNÍ";$("timer").textContent=s.endsAt?"Do konce: "+Math.max(0,Math.ceil((s.endsAt-Date.now())/1000))+" s":"";$("question").textContent=s.question?.question||s.scrambled||s.lastMessage|| (s.phase==="end"?"Konec hry":"Čekám na otázku…");$("answers").innerHTML="";section("guessBox",s.mode==="anagram"&&s.phase==="playing");section("mapBox",s.mode==="blind_map"&&s.phase==="playing");section("drawBox",s.mode==="drawing");if(s.mode==="quiz"&&s.phase==="playing"&&s.question){s.question.answers.forEach((a,i)=>{const b=document.createElement("button");b.textContent=a;b.disabled=!!s.answerProgress?.viewerAnswered;b.onclick=()=>act("answer",{answerIndex:i});$("answers").append(b)})}if(s.mode==="bomb"&&s.phase==="playing"&&s.question){s.question.answers.forEach((a,i)=>{const b=document.createElement("button");b.textContent=a;b.disabled=s.viewer.id!==s.holderId;b.onclick=()=>act("answer",{answerIndex:i});$("answers").append(b)})}if(s.mode==="quiz"&&s.answerProgress) $("progress").textContent="Odpovědělo "+s.answerProgress.answered+" / "+s.answerProgress.required+" hráčů";else $("progress").textContent=s.lastMessage||"";show("result",s.lastResult?.answer?"Správná odpověď: "+s.lastResult.answer:s.lastMessage||"");if(role==="host")section("hostControls",s.phase==="lobby"||s.phase!=="lobby")}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("create").onclick=create;$("join").onclick=join;$("start").onclick=()=>act("start",{mode:$("mode").value,settings:{rounds:Number($("rounds").value),timeLimit:Number($("time").value)}});$("next").onclick=()=>act("next");$("leave").onclick=clearSession;$("sendGuess").onclick=()=>{const text=$("guess").value.trim();if(text)act("anagram-guess",{text})};$("sendMap").onclick=()=>act("map-guess",{lat:Number($("lat").value),lng:Number($("lng").value)});
+try{const old=JSON.parse(sessionStorage.getItem("ukaz-room")||"null");if(old?.code&&old?.token){code=old.code;role=old.role;playerId=old.playerId;token=old.token;api.setToken(token);section("connect",false);section("lobby",true);section("hostControls",role==="host");$("roomCode").textContent=code;$("role").textContent=role==="host"?"MODERÁTOR":"HRÁČ";pollHandle=setInterval(refresh,1000);refresh()}}catch{}
+</script></body></html>
