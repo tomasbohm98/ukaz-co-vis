@@ -167,3 +167,34 @@ test("malformed drawing stroke points are rejected safely", async () => {
   const result=await room.act(r,{id:p.id,role:"host"},{type:"stroke",points:[null]});
   assert.equal(result.error,"INVALID_STROKE");
 });
+
+
+test("HTTP API supports create, join, authenticated state and malformed JSON rejection", async () => {
+  const worker=(await import("../worker/worker.js")).default;
+  const objects=new Map();
+  const env={ALLOWED_ORIGINS:"https://ukazcovis.netlify.app",GAME_ROOMS:{
+    idFromName(name){return name},
+    get(id){
+      if(!objects.has(id)){
+        const storage=new Map(),alarms=[];
+        const ctx={storage:{
+          get:async k=>storage.get(k),put:async(k,v)=>storage.set(k,structuredClone(v)),
+          setAlarm:async t=>alarms.push(t),deleteAll:async()=>storage.clear()
+        },blockConcurrencyWhile:fn=>fn()};
+        objects.set(id,new GameRoom(ctx,{}));
+      }
+      const room=objects.get(id);
+      return {fetch:(url,init={})=>room.fetch(new Request(url,init))};
+    }
+  }};
+  const created=await worker.fetch(new Request("https://game.test/api/rooms",{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.1"},body:JSON.stringify({name:"Host"})}),env);
+  assert.equal(created.status,200);
+  const c=await created.json(); assert.equal(c.ok,true); assert.equal(c.roomCode.length,6);
+  const join=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/join`,{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.2"},body:JSON.stringify({name:"Guest"})}),env);
+  assert.equal(join.status,200); const j=await join.json();
+  const stateResponse=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/state`,{headers:{Authorization:`Bearer ${c.hostToken}`}}),env);
+  assert.equal(stateResponse.status,200);
+  const stateBody=await stateResponse.json(); assert.equal(stateBody.players.length,2);
+  const malformed=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/action`,{method:"POST",headers:{Authorization:`Bearer ${j.playerToken}`,"content-type":"application/json"},body:"{"}),env);
+  assert.equal(malformed.status,400);
+});
