@@ -2,9 +2,10 @@
 
 Branch: `backend/repair-v1`
 Pull request: #1 (draft; not merged)
-Latest feature: read-only TV display identity
+Latest backend feature: read-only TV display identity
+Latest frontend work: responsive full-viewport layout patch
 
-## Implemented in the candidate
+## Implemented in the backend candidate
 
 - Host bearer-token identity resolves to the host player's actual ID.
 - Mode-aware round initialization and bomb continuation.
@@ -19,14 +20,23 @@ Latest feature: read-only TV display identity
 - TV display receives a separate one-time credential. Only its hash is stored; it can read room state but receives HTTP 403 `DISPLAY_READ_ONLY` for all game actions.
 - Regression tests cover game rules, authorization, malformed input, expiry, API lifecycle and TV read-only access using a Durable Object test double.
 
-## Latest automated validation
+## Frontend recovery and responsive layout
 
-- GitHub Actions run: `41633346445`
-- Tested commit: `3f70e568addd9d8e72862e0007a06976d5f859a7`
+- Recovered the single-file HTML frontend with logo and expanded question bank from the personal Library (source version dated 2026-10-14).
+- Created `frontend/responsive-layout.css` to remove the fixed 1600px / 96vw frame and make the app use the full viewport.
+- Added desktop/TV, medium-window, short-laptop and phone breakpoints; selected game panels scale within readable limits.
+- Updated the viewport meta tag in the ready-to-open HTML copy to respect safe areas and not disable browser zoom.
+- The updated HTML copy is provided separately to the user for visual testing.
+
+**Important:** the recovered HTML is the older Firebase-based client. It is not yet migrated to the server-authoritative Cloudflare API and must not be deployed as the final production multiplayer client. The responsive patch changes layout only; it does not change game rules or scoring.
+
+## Latest automated backend validation before responsive CSS
+
+- GitHub Actions run: `41633479954`
 - Result: success
 - Job: `test`
-- Checks: Worker syntax, focused Node tests and archived snapshot syntax.
-- This validates the repository workflow only. It is not a live Cloudflare runtime or multi-device end-to-end test.
+- This validates the backend repository workflow only. It is not a live Cloudflare runtime or multi-device end-to-end test.
+- The responsive stylesheet has been syntax/structure checked, but has not yet been browser-tested across physical screen sizes.
 
 ## Backups
 
@@ -44,7 +54,7 @@ The full target design and activation gates are in [target-architecture.md](targ
 
 ## Release blockers
 
-1. **Frontend source missing:** repository has only `frontend/README.md`; the deployed Netlify page was observed showing a missing Firebase configuration state. The actual `index.html`, JavaScript and assets are required before the client can be migrated.
+1. **Frontend migration:** recovered client still uses Firebase game actions; its calls and state model must be migrated to the Cloudflare Worker API.
 2. **Live Cloudflare state unknown:** Worker source, bindings, account resources and Durable Object migration history have not been verified. Do not apply candidate migration `v1` blindly.
 3. **Production resources not verified:** game D1, R2 and Queue resource IDs/bindings have not been confirmed. The existing agent resources are not automatically the game's resources.
 4. **No production-like integration tests:** real Cloudflare Durable Objects and multiple devices must be tested before release.
@@ -52,9 +62,9 @@ The full target design and activation gates are in [target-architecture.md](targ
 
 ## Next implementation sequence
 
-1. Recover frontend source and define the versioned Worker API contract.
+1. Define the versioned Worker API contract against the recovered frontend and migrate client actions.
 2. Audit live Cloudflare Worker, bindings and migration history with read-only access.
 3. Confirm final production resource names and provision/bind them without switching public traffic.
-4. Complete frontend integration, D1 persistence, R2 asset flow and Queue consumer.
+4. Complete D1 persistence, R2 asset flow and Queue consumer.
 5. Run all-mode multi-device tests, security checks, backup/restore and rollback checks.
 6. Deploy and smoke-test the final build; switch public traffic only after release approval.
