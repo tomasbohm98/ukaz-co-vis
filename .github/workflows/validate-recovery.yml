@@ -27,6 +27,10 @@ jobs:
         run: node tests/check-frontend.mjs
       - name: Check archived snapshot syntax
         run: node --check recovery/worker-audited-snapshot-2026-11-02.js
+      - name: Run legacy database compatibility tests
+        run: node --test tests/legacy-worker.test.mjs
+      - name: Validate legacy staging Worker bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config worker/wrangler.legacy-staging.toml
 
       - name: Validate staging Worker bundle
         run: npx --yes wrangler@4 deploy --dry-run --config worker/wrangler.staging.toml
