@@ -1,11 +1,10 @@
 $ErrorActionPreference = 'Stop'
-$Repo = 'https://github.com/tomasbohm98/ukaz-co-vis.git'
 $Branch = 'backend/repair-v1'
 $Project = 'ukaz-co-vis-game-staging'
 $Work = Join-Path $env:TEMP 'ukaz-co-vis-staging-deploy'
 
-Write-Host "=== UKAZ CO VIS - STAGING DEPLOY ===" -ForegroundColor Cyan
-Write-Host "Nasazuje se izolovane testovaci prostredi. Produkcni hra se nemeni." -ForegroundColor Yellow
+Write-Host "=== UKAZ CO VIS - CLOUDFLARE TEST DEPLOY ===" -ForegroundColor Cyan
+Write-Host "Nasazuje se izolovane testovaci prostredi. Produkce zustava beze zmeny." -ForegroundColor Yellow
 foreach ($cmd in @('git','node','npm','npx')) {
   if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "Chybi prikaz $cmd." }
 }
@@ -16,107 +15,56 @@ $ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $LocalRoot = (Resolve-Path (Join-Path $ScriptRoot '..')).Path
 if ((Test-Path (Join-Path $LocalRoot '.git')) -and ((git -C $LocalRoot branch --show-current) -eq $Branch)) {
   $Work = $LocalRoot
-  Write-Host "[1/5] Pouzivam aktualni checkout vetve $Branch."
+  Write-Host "[1/6] Pouzivam checkout vetve $Branch."
 } else {
   if (Test-Path $Work) { Remove-Item $Work -Recurse -Force }
-  Write-Host "[1/5] Stahuji vetev $Branch..."
-  git clone --depth 1 --branch $Branch $Repo $Work
-  if ($LASTEXITCODE -ne 0) { throw "Git clone selhal. Over prihlaseni GitHubu v Git Credential Manager." }
+  Write-Host "[1/6] Klonuji vetev $Branch..."
+  git clone --depth 1 --branch $Branch 'https://github.com/tomasbohm98/ukaz-co-vis.git' $Work
+  if ($LASTEXITCODE -ne 0) { throw "Git clone selhal. Over pristup k soukromemu GitHub repozitari." }
 }
 Set-Location $Work
 
-Write-Host "[2/5] Overuji prihlaseni do Cloudflare..."
+Write-Host "[2/6] Kontroluji prihlaseni do Cloudflare..."
 npx.cmd wrangler whoami
 if ($LASTEXITCODE -ne 0) { throw "Cloudflare neni prihlasen. Spust npx wrangler login a skript opakuj." }
 
-Write-Host "[3/6] Nasazuji herni Cloudflare Worker..."
-$deployOutput = & npx.cmd wrangler deploy --config .\worker\wrangler.staging.toml 2>&1
-$deployOutput | ForEach-Object { Write-Host $_ }
-if ($LASTEXITCODE -ne 0) { throw "Nasazeni herniho Workeru selhalo." }
-$workerUrl = $null
-foreach ($line in $deployOutput) {
-  $m = [regex]::Match([string]$line, 'https://[a-zA-Z0-9.-]+\.workers\.dev')
-  if ($m.Success) { $workerUrl = $m.Value; break }
+function Deploy-Worker([string]$Config,[string]$ExpectedName,[string]$HealthPath) {
+  $output = & npx.cmd wrangler deploy --config $Config 2>&1
+  $output | ForEach-Object { Write-Host $_ }
+  if ($LASTEXITCODE -ne 0) { throw "Nasazeni $ExpectedName selhalo." }
+  $url = $null
+  foreach ($line in $output) {
+    $match = [regex]::Match([string]$line, 'https://[a-zA-Z0-9.-]+\.workers\.dev')
+    if ($match.Success) { $url = $match.Value; break }
+  }
+  if (-not $url) { $url = Read-Host "Vloz URL Workeru $ExpectedName, kterou vypsal Wrangler" }
+  if ($url -notmatch '^https://[a-zA-Z0-9.-]+\.workers\.dev$') { throw "Neplatna URL Workeru $ExpectedName." }
+  $health = Invoke-RestMethod ($url.TrimEnd('/') + $HealthPath) -TimeoutSec 25
+  if (-not $health.ok) { throw "Health check Workeru $ExpectedName neprosel." }
+  return $url
 }
-if (-not $workerUrl) { $workerUrl = Read-Host "Vloz URL ukaz-co-vis-game-staging.workers.dev, kterou vypsal Wrangler" }
-if ($workerUrl -notmatch '^https://[a-zA-Z0-9.-]+\.workers\.dev
 
-Write-Host "[6/6] Publikuji testovaci web na Cloudflare Pages..."
-$projects = & npx.cmd wrangler pages project list 2>&1
-$exists = (($projects | Out-String) -match [regex]::Escape($Project))
-if (-not $exists) {
-  & npx.cmd wrangler pages project create $Project --production-branch main
-  if ($LASTEXITCODE -ne 0) { throw "Vytvoreni Cloudflare Pages projektu selhalo." }
-}
-& npx.cmd wrangler pages deploy $site --project-name $Project --branch staging
-if ($LASTEXITCODE -ne 0) { throw "Publikace testovaciho frontendu selhala." }
+Write-Host "[3/6] Nasazuji herni API a Durable Objects..."
+$gameUrl = Deploy-Worker '.\worker\wrangler.staging.toml' 'ukaz-co-vis-game-staging' '/api/health'
+Write-Host "Herni API online: $gameUrl" -ForegroundColor Green
 
-$siteUrl = "https://staging.$Project.pages.dev"
-try {
-  $page = Invoke-WebRequest $siteUrl -TimeoutSec 20
-  if ($page.StatusCode -lt 200 -or $page.StatusCode -ge 400) { throw "HTTP $($page.StatusCode)" }
-} catch { Write-Warning "Pages adresa jeste nemusi byt dostupna: $siteUrl" }
+Write-Host "[4/6] Nasazuji Cloudflare databazi pro kompletni puvodni UI..."
+$dbUrl = Deploy-Worker '.\worker\wrangler.legacy-staging.toml' 'ukaz-co-vis-legacy-db-staging' '/health'
+Write-Host "Legacy DB online: $dbUrl" -ForegroundColor Green
 
-Write-Host "STAGING PRIPRAVEN" -ForegroundColor Green
-Write-Host "Hra: $siteUrl" -ForegroundColor Cyan
-Write-Host "Herni API: $workerUrl" -ForegroundColor Cyan
-Write-Host "Legacy DB: $dbUrl" -ForegroundColor Cyan
-Write-Host "Health: $workerUrl/api/health | $dbUrl/health"
-Write-Host "Puvodni UI a jeho rezimy jsou zachovany. Databaze je na Cloudflare; pravidla hry jsou zatim z casti v legacy klientovi a tato verze je pouze pro testovani." -ForegroundColor Yellow
-Start-Process $siteUrl
-) { throw "Neplatna herni Worker URL." }
-$health = Invoke-RestMethod ($workerUrl.TrimEnd('/') + '/api/health') -TimeoutSec 20
-if (-not $health.ok) { throw "Herni Worker health check neprosel." }
-
-Write-Host "[4/6] Nasazuji Cloudflare databazi pro puvodni plnou hru..."
-$dbOutput = & npx.cmd wrangler deploy --config .\worker\wrangler.legacy-staging.toml 2>&1
-$dbOutput | ForEach-Object { Write-Host $_ }
-if ($LASTEXITCODE -ne 0) { throw "Nasazeni legacy DB Workeru selhalo." }
-$dbUrl = $null
-foreach ($line in $dbOutput) {
-  $m = [regex]::Match([string]$line, 'https://[a-zA-Z0-9.-]+\.workers\.dev')
-  if ($m.Success) { $dbUrl = $m.Value; break }
-}
-if (-not $dbUrl) { $dbUrl = Read-Host "Vloz URL ukaz-co-vis-legacy-db-staging.workers.dev, kterou vypsal Wrangler" }
-if ($dbUrl -notmatch '^https://[a-zA-Z0-9.-]+\.workers\.dev
-
-Write-Host "[5/5] Publikuji testovaci web na Cloudflare Pages..."
-$projects = & npx.cmd wrangler pages project list 2>&1
-$exists = (($projects | Out-String) -match [regex]::Escape($Project))
-if (-not $exists) {
-  & npx.cmd wrangler pages project create $Project --production-branch main
-  if ($LASTEXITCODE -ne 0) { throw "Vytvoreni Cloudflare Pages projektu selhalo." }
-}
-& npx.cmd wrangler pages deploy $site --project-name $Project --branch staging
-if ($LASTEXITCODE -ne 0) { throw "Publikace testovaciho frontendu selhala." }
-
-$siteUrl = "https://staging.$Project.pages.dev"
-try {
-  $page = Invoke-WebRequest $siteUrl -TimeoutSec 20
-  if ($page.StatusCode -lt 200 -or $page.StatusCode -ge 400) { throw "HTTP $($page.StatusCode)" }
-} catch { Write-Warning "Pages adresa jeste nemusi byt dostupna: $siteUrl" }
-
-Write-Host "STAGING PRIPRAVEN" -ForegroundColor Green
-Write-Host "Hra: $siteUrl" -ForegroundColor Cyan
-Write-Host "API: $workerUrl" -ForegroundColor Cyan
-Write-Host "Health: $workerUrl/api/health"
-Write-Host "Jde o testovaci verzi; vsechny puvodni funkce jeste nejsou migrovane." -ForegroundColor Yellow
-Start-Process $siteUrl
-) { throw "Neplatna DB Worker URL." }
-$dbHealth = Invoke-RestMethod ($dbUrl.TrimEnd('/') + '/health') -TimeoutSec 20
-if (-not $dbHealth.ok) { throw "Legacy DB health check neprosel." }
-Write-Host "Herni API OK: $workerUrl" -ForegroundColor Green
-Write-Host "Legacy DB OK: $dbUrl" -ForegroundColor Green
-
-Write-Host "[5/6] Pripravuji kompletni puvodni herni rozhrani..."
+Write-Host "[5/6] Sestavuji web z puvodni kompletni hry..."
 $site = Join-Path $Work 'staging-site'
-Copy-Item (Join-Path $Work 'frontend\legacy') $site -Recurse
+if (Test-Path $site) { Remove-Item $site -Recurse -Force }
+New-Item -ItemType Directory -Path $site | Out-Null
+Copy-Item (Join-Path $Work 'frontend\legacy\*') $site -Recurse -Force
 $index = Join-Path $site 'index.html'
-$html = Get-Content $index -Raw
+if (-not (Test-Path $index)) { throw "Chybi frontend/legacy/index.html." }
+$html = [System.IO.File]::ReadAllText($index)
+if (-not $html.Contains('__LEGACY_DB_URL__')) { throw "V HTML chybi placeholder Cloudflare DB URL." }
 $html = $html.Replace('__LEGACY_DB_URL__', $dbUrl)
-Set-Content -Path $index -Value $html -Encoding utf8
+[System.IO.File]::WriteAllText($index,$html,[System.Text.UTF8Encoding]::new($false))
 
-Write-Host "[5/5] Publikuji testovaci web na Cloudflare Pages..."
+Write-Host "[6/6] Publikuji web na Cloudflare Pages..."
 $projects = & npx.cmd wrangler pages project list 2>&1
 $exists = (($projects | Out-String) -match [regex]::Escape($Project))
 if (-not $exists) {
@@ -124,17 +72,19 @@ if (-not $exists) {
   if ($LASTEXITCODE -ne 0) { throw "Vytvoreni Cloudflare Pages projektu selhalo." }
 }
 & npx.cmd wrangler pages deploy $site --project-name $Project --branch staging
-if ($LASTEXITCODE -ne 0) { throw "Publikace testovaciho frontendu selhala." }
+if ($LASTEXITCODE -ne 0) { throw "Publikace webu na Cloudflare Pages selhala." }
 
 $siteUrl = "https://staging.$Project.pages.dev"
 try {
-  $page = Invoke-WebRequest $siteUrl -TimeoutSec 20
+  $page = Invoke-WebRequest $siteUrl -TimeoutSec 25
   if ($page.StatusCode -lt 200 -or $page.StatusCode -ge 400) { throw "HTTP $($page.StatusCode)" }
 } catch { Write-Warning "Pages adresa jeste nemusi byt dostupna: $siteUrl" }
 
-Write-Host "STAGING PRIPRAVEN" -ForegroundColor Green
-Write-Host "Hra: $siteUrl" -ForegroundColor Cyan
-Write-Host "API: $workerUrl" -ForegroundColor Cyan
-Write-Host "Health: $workerUrl/api/health"
-Write-Host "Jde o testovaci verzi; vsechny puvodni funkce jeste nejsou migrovane." -ForegroundColor Yellow
+Write-Host "=== TESTOVACI PLATFORMA NASAZENA ===" -ForegroundColor Green
+Write-Host "Kompletni puvodni herni UI: $siteUrl" -ForegroundColor Cyan
+Write-Host "Cloudflare herni API:       $gameUrl" -ForegroundColor Cyan
+Write-Host "Cloudflare Realtime DB:     $dbUrl" -ForegroundColor Cyan
+Write-Host "Herni API health:           $gameUrl/api/health"
+Write-Host "Databaze health:            $dbUrl/health"
+Write-Host "POZOR: legacy herni pravidla a bodovani zatim z casti bezi v prohlizeci. Je to testovaci migracni most, ne verejne produkcni vydani." -ForegroundColor Yellow
 Start-Process $siteUrl
