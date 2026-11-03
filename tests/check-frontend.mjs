@@ -49,3 +49,8 @@ const bridge=fs.readFileSync("frontend/legacy/legacy-firebase-bridge.js","utf8")
 const bridgeCheck=spawnSync(process.execPath,["--check","--input-type=module"],{input:bridge,encoding:"utf8"});
 if(bridgeCheck.status!==0){process.stderr.write(bridgeCheck.stderr||bridgeCheck.stdout);throw new Error("Legacy Cloudflare bridge syntax check failed");}
 console.log("Legacy frontend and Cloudflare bridge syntax OK");
+
+for(const external of ["fonts.googleapis.com","unpkg.com/leaflet","cdn.jsdelivr.net/npm/qrcode-generator"]) {
+  if(legacy.includes(external)) throw new Error("Legacy frontend still loads external asset: "+external);
+}
+if(!legacy.includes("./vendor/leaflet/leaflet.js")||!legacy.includes("./vendor/qrcode-generator/qrcode.js")||!legacy.includes("./vendor/fonts.css")) throw new Error("Legacy frontend local vendor assets are not configured");
