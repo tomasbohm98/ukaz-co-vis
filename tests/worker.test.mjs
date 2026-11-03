@@ -229,3 +229,47 @@ test("public player state exposes only the current player's gameplay meters need
   assert.equal(body.players[0].streak,2);
   assert.equal(Object.hasOwn(body.players[0],"tokenHash"),false);
 });
+
+
+test("category voting accepts one valid vote per player and resolves on the server", async () => {
+  const {room}=makeRoom(), p1=player("p1"), p2=player("p2");
+  const r=state({players:[p1,p2],phase:"vote",voteOptions:["Auta","Historie"],votes:{},voteDeadline:Date.now()+15000,settings:{rounds:5,timeLimit:20,riskPoints:false,categoryVote:true}});
+  const vote=await room.act(r,{id:p1.id,role:"host"},{type:"vote-category",category:"Auta"});
+  assert.equal(vote.error,undefined);
+  assert.equal((await room.act(r,{id:p1.id,role:"host"},{type:"vote-category",category:"Historie"})).error,"ALREADY_VOTED");
+  assert.equal((await room.act(r,{id:p2.id,role:"player"},{type:"vote-category",category:"Historie"})).error,undefined);
+  const resolved=await room.act(r,{id:p1.id,role:"host"},{type:"resolve-vote"});
+  assert.equal(resolved.error,undefined);
+  assert.equal(resolved.result.category,"Auta");
+  assert.equal(r.phase,"playing");
+  assert.equal(r.question.cat,"Auta");
+  assert.deepEqual(r.votes,{});
+});
+
+test("category voting rejects categories outside the server-issued options", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({phase:"vote",voteOptions:["Auta","Historie"],votes:{},voteDeadline:Date.now()+15000});
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"vote-category",category:"Neexistující"})).error,"INVALID_CATEGORY");
+});
+
+test("host pause and resume preserve remaining quiz time", async () => {
+  const {room}=makeRoom(), p=player(), r=state({players:[p]});
+  const before=r.endsAt-Date.now();
+  const paused=await room.act(r,{id:p.id,role:"host"},{type:"pause"});
+  assert.equal(paused.error,undefined);
+  assert.equal(r.phase,"paused");
+  assert.equal(r.endsAt,null);
+  assert.ok(r.remainingMs>0 && r.remainingMs<=before);
+  const resumed=await room.act(r,{id:p.id,role:"host"},{type:"resume"});
+  assert.equal(resumed.error,undefined);
+  assert.equal(r.phase,"playing");
+  assert.ok(r.endsAt>Date.now());
+  assert.equal(r.remainingMs,null);
+});
+
+test("non-host cannot pause or resume a room", async () => {
+  const {room}=makeRoom(), host=player("host"), p=player("p2"), r=state({players:[host,p]});
+  assert.equal((await room.act(r,{id:p.id,role:"player"},{type:"pause"})).error,"HOST_ONLY");
+  r.phase="paused";
+  assert.equal((await room.act(r,{id:p.id,role:"player"},{type:"resume"})).error,"HOST_ONLY");
+});
