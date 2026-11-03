@@ -1,0 +1,207 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { GameRoom } from "../worker/worker.js";
+
+function makeRoom() {
+  const values = new Map();
+  const alarms = [];
+  const ctx = {
+    storage: {
+      get: async (key) => values.get(key),
+      put: async (key, value) => values.set(key, structuredClone(value)),
+      setAlarm: async (time) => alarms.push(time),
+      getAlarm: async () => alarms.at(-1) ?? null,
+      deleteAll: async () => values.clear(),
+    },
+    blockConcurrencyWhile: (fn) => fn(),
+  };
+  return { room: new GameRoom(ctx, {}), values, alarms };
+}
+function player(id="p1") {
+  return { id, name:id, score:0, penalties:0, streak:0, bestStreak:0, correctCount:0, powerReady:false, powerPlayActive:false, riskStake:0 };
+}
+function state(overrides={}) {
+  const p=player();
+  return {
+    code:"ABC234",status:"playing",mode:"quiz",settings:{rounds:5,timeLimit:20,riskPoints:false},
+    phase:"playing",round:1,players:[p],hostPlayerId:p.id,usedQuestions:[],usedAnagrams:[],usedMaps:[],
+    orderIds:[p.id],holderId:p.id,guesses:[],strokes:[],question:{id:"q1",q:"Question?",a:["yes","no"],correct:0},
+    questionStartedAt:Date.now(),endsAt:Date.now()+20000,...overrides
+  };
+}
+
+test("host token resolves to host player's UUID and retains host permissions", async () => {
+  const {room}=makeRoom(), token="a".repeat(64), hash=await room.hash(token);
+  const r=state(); r.hostHash=hash;
+  const identity=await room.identity(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}),r);
+  assert.deepEqual(identity,{id:"p1",role:"host"});
+  assert.ok(room.player(r,identity.id)); assert.equal(room.host(identity),true);
+});
+test("unknown and malformed bearer tokens are rejected", async () => {
+  const {room}=makeRoom(), r=state(); r.hostHash="0".repeat(64);
+  assert.equal(await room.identity(new Request("https://room/state",{headers:{Authorization:`Bearer ${"b".repeat(64)}`}}),r),null);
+  assert.equal(await room.identity(new Request("https://room/state",{headers:{Authorization:"Bearer invalid"}}),r),null);
+});
+test("correct quiz answer charges special ability even when risk points are disabled", async () => {
+  const {room}=makeRoom(), r=state();
+  for(let n=0;n<3;n++) {
+    r.phase="playing"; r.answers={}; r.question={id:`q${n}`,q:"Q",a:["yes","no"],correct:0}; r.endsAt=Date.now()+20000;
+    const result=await room.act(r,{id:"p1",role:"host"},{type:"answer",answerIndex:0});
+    assert.equal(result.error,undefined);
+    if(n<2) { r.phase="playing"; r.round++; }
+  }
+  assert.equal(r.players[0].powerReady,true);
+  assert.equal(r.players[0].powerCharge,3);
+});
+test("special ability doubles score once and is consumed", async () => {
+  const {room}=makeRoom(), p=player(); p.powerPlayActive=true;
+  const r=state({players:[p]});
+  await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:0});
+  assert.equal(p.score,600);
+  assert.equal(p.powerPlayActive,false);
+  assert.equal(p.powerCharge,undefined);
+});
+test("risk stake is deducted from score on a wrong answer", async () => {
+  const {room}=makeRoom(), p=player(); p.score=250; p.riskStake=100;
+  const r=state({players:[p],settings:{rounds:5,timeLimit:20,riskPoints:true}});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:1});
+  assert.equal(result.result.result.results[0].gained,-100); assert.equal(p.score,150); assert.equal(p.riskStake,0);
+});
+test("map guess validates coordinates and prevents a second guess in the same round", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"blind_map",mapTarget:{name:"Target",coords:[50,14]},guesses:[]});
+  const invalid=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:95,lng:14});
+  assert.equal(invalid.error,"INVALID_COORDINATES");
+  const first=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
+  assert.equal(first.error,undefined);
+  const second=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
+  assert.equal(second.error,"ALREADY_GUESSED");
+});
+test("drawing strokes are restricted to the selected drawer and bounded", async () => {
+  const {room}=makeRoom(), p=player(), other=player("p2");
+  const r=state({mode:"drawing",players:[p,other],drawerId:p.id});
+  assert.equal((await room.act(r,{id:other.id,role:"player"},{type:"stroke",points:[{x:0,y:0}]})).error,"NOT_DRAWER");
+  const ok=await room.act(r,{id:p.id,role:"host"},{type:"stroke",points:[{x:2,y:-1}]});
+  assert.equal(ok.error,undefined); assert.deepEqual(r.strokes[0].points,[{x:1,y:0}]);
+});
+test("anagram and drawing guesses reject empty and late submissions", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"anagram",answer:"ŽLUTÝ DŮM"});
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"anagram-guess",text:"  "})).error,"EMPTY_GUESS");
+  r.endsAt=Date.now()-1;
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"anagram-guess",text:"žlutý dům"})).error,"TIME_EXPIRED");
+});
+test("host-only controls reject ordinary players", async () => {
+  const {room}=makeRoom(), host=player(), guest=player("guest");
+  const r=state({players:[host,guest]});
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"next"})).error,"HOST_ONLY");
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"end"})).error,"HOST_ONLY");
+});
+test("bomb mode can advance from exploded phase and schedules the next deadline", async () => {
+  const {room,alarms}=makeRoom(), p=player();
+  const r=state({mode:"bomb",phase:"exploded",round:1,players:[p],settings:{rounds:5,timeLimit:20,riskPoints:false}});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"next"});
+  assert.equal(result.error,undefined); assert.equal(r.phase,"playing"); assert.equal(r.round,2);
+  assert.ok(r.question); assert.ok(r.detonateAt>Date.now()); assert.equal(alarms.length,1);
+});
+test("bomb rejects answers from a player who does not hold the bomb", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b");
+  const r=state({mode:"bomb",players:[a,b],holderId:a.id,orderIds:[a.id,b.id]});
+  assert.equal((await room.act(r,{id:b.id,role:"player"},{type:"answer",answerIndex:0})).error,"NOT_BOMB_HOLDER");
+});
+test("room state never exposes quiz answer key while a round is playing", async () => {
+  const {room,values}=makeRoom(), p=player(), token="c".repeat(64);
+  const r=state({players:[p]}); r.hostPlayerId=p.id; r.hostHash=await room.hash(token);
+  values.set("room",r);
+  const response=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const body=await response.json();
+  assert.equal(response.status,200);
+  assert.equal(body.question.question,"Question?");
+  assert.equal(Object.hasOwn(body.question,"correct"),false);
+  assert.equal(Object.hasOwn(body.question,"answer"),false);
+});
+
+
+test("quiz waits for every active player and then scores all submissions together", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b");
+  const r=state({players:[a,b],hostPlayerId:a.id});
+  const first=await room.act(r,{id:a.id,role:"host"},{type:"answer",answerIndex:0});
+  assert.deepEqual(first.result,{accepted:true,waiting:true,answered:1,required:2});
+  assert.equal(r.phase,"playing"); assert.equal(a.score,0); assert.equal(b.score,0);
+  const duplicate=await room.act(r,{id:a.id,role:"host"},{type:"answer",answerIndex:0});
+  assert.equal(duplicate.error,"ALREADY_ANSWERED");
+  const second=await room.act(r,{id:b.id,role:"player"},{type:"answer",answerIndex:1});
+  assert.equal(second.result.waiting,false); assert.equal(r.phase,"reveal");
+  assert.equal(a.score>0,true); assert.equal(b.score,0);
+  assert.equal(r.lastResult.results.length,2);
+});
+test("quiz deadline resolves submitted answers and excludes players who did not answer", async () => {
+  const {room,values}=makeRoom(), a=player("a"), b=player("b");
+  const r=state({players:[a,b],hostPlayerId:a.id,answers:{a:{answerIndex:0,at:Date.now()-1000}},endsAt:Date.now()-1});
+  values.set("room",r);
+  await room.alarm();
+  const saved=values.get("room");
+  assert.equal(saved.phase,"reveal");
+  assert.equal(saved.lastResult.results.length,1);
+  assert.equal(saved.lastResult.results[0].playerId,"a");
+  assert.equal(saved.players[1].score,0);
+});
+test("malformed action JSON is rejected with a client error", async () => {
+  const {room,values}=makeRoom(), p=player(), token="d".repeat(64);
+  const r=state({players:[p]}); r.hostPlayerId=p.id; r.hostHash=await room.hash(token);
+  values.set("room",r);
+  const response=await room.fetch(new Request("https://room/action",{method:"POST",body:"{",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"}}));
+  assert.equal(response.status,400);
+  assert.equal((await response.json()).error,"INVALID_ACTION");
+});
+test("room expiry alarm deletes abandoned room storage", async () => {
+  const {room,values}=makeRoom();
+  values.set("room",state({expiresAt:Date.now()-1}));
+  await room.alarm();
+  assert.equal(values.has("room"),false);
+});
+test("malformed drawing stroke points are rejected safely", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"drawing",drawerId:p.id});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"stroke",points:[null]});
+  assert.equal(result.error,"INVALID_STROKE");
+});
+
+
+test("HTTP API supports create, join, authenticated state and malformed JSON rejection", async () => {
+  const worker=(await import("../worker/worker.js")).default;
+  const objects=new Map();
+  const env={ALLOWED_ORIGINS:"https://ukazcovis.netlify.app",GAME_ROOMS:{
+    idFromName(name){return name},
+    get(id){
+      if(!objects.has(id)){
+        const storage=new Map(),alarms=[];
+        const ctx={storage:{
+          get:async k=>storage.get(k),put:async(k,v)=>storage.set(k,structuredClone(v)),
+          setAlarm:async t=>alarms.push(t),deleteAll:async()=>storage.clear()
+        },blockConcurrencyWhile:fn=>fn()};
+        objects.set(id,new GameRoom(ctx,{}));
+      }
+      const room=objects.get(id);
+      return {fetch:(url,init={})=>room.fetch(new Request(url,init))};
+    }
+  }};
+  const created=await worker.fetch(new Request("https://game.test/api/rooms",{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.1"},body:JSON.stringify({name:"Host"})}),env);
+  assert.equal(created.status,200);
+  const c=await created.json(); assert.equal(c.ok,true); assert.equal(c.roomCode.length,6);
+  const join=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/join`,{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.2"},body:JSON.stringify({name:"Guest"})}),env);
+  assert.equal(join.status,200); const j=await join.json();
+  const stateResponse=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/state`,{headers:{Authorization:`Bearer ${c.hostToken}`}}),env);
+  assert.equal(stateResponse.status,200);
+  const stateBody=await stateResponse.json(); assert.equal(stateBody.players.length,2);
+  assert.equal(typeof c.displayToken,"string"); assert.equal(c.displayToken.length,64);
+  const displayState=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/state`,{headers:{Authorization:`Bearer ${c.displayToken}`}}),env);
+  assert.equal(displayState.status,200);
+  const displayBody=await displayState.json(); assert.equal(displayBody.viewer.role,"display");
+  const displayAction=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/action`,{method:"POST",headers:{Authorization:`Bearer ${c.displayToken}`,"content-type":"application/json"},body:JSON.stringify({type:"start",mode:"quiz"})}),env);
+  assert.equal(displayAction.status,403);
+  assert.equal((await displayAction.json()).error,"DISPLAY_READ_ONLY");
+  const malformed=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/action`,{method:"POST",headers:{Authorization:`Bearer ${j.playerToken}`,"content-type":"application/json"},body:"{"}),env);
+  assert.equal(malformed.status,400);
+});
