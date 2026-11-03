@@ -24,7 +24,7 @@ Safety boundary: preparing production resources does not mean routing public tra
 ## Product runtime
 
 - Phones are player controllers.
-- A TV/browser is a read-only display client; it cannot answer, start, skip, kick or otherwise mutate a room.
+- A TV/browser receives a separate display credential at room creation. The credential is stored server-side only as a hash; it can read room state but the Worker rejects all game actions with `DISPLAY_READ_ONLY` (HTTP 403). It cannot answer, start, skip, kick or otherwise mutate a room.
 - A separate moderator device is optional, not required.
 - Worker and Durable Objects own all scoring, answer validation, deadlines, power/risk rules and round transitions.
 - Browser clients send intent only. They never submit authoritative scores or final outcomes.
