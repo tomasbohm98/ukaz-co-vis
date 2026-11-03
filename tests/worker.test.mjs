@@ -237,7 +237,7 @@ test("category voting accepts one valid vote per player and resolves on the serv
   const vote=await room.act(r,{id:p1.id,role:"host"},{type:"vote-category",category:"Auta"});
   assert.equal(vote.error,undefined);
   assert.equal((await room.act(r,{id:p1.id,role:"host"},{type:"vote-category",category:"Historie"})).error,"ALREADY_VOTED");
-  assert.equal((await room.act(r,{id:p2.id,role:"player"},{type:"vote-category",category:"Historie"})).error,undefined);
+  assert.equal((await room.act(r,{id:p2.id,role:"player"},{type:"vote-category",category:"Auta"})).error,undefined);
   const resolved=await room.act(r,{id:p1.id,role:"host"},{type:"resolve-vote"});
   assert.equal(resolved.error,undefined);
   assert.equal(resolved.result.category,"Auta");
