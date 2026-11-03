@@ -1,0 +1,12 @@
+{
+  "name": "ukaz-co-vis-legacy-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@fontsource/anton": "^5.2.6",
+    "@fontsource/manrope": "^5.2.6",
+    "@fontsource/space-mono": "^5.2.6",
+    "leaflet": "1.9.4",
+    "qrcode-generator": "1.4.4"
+  }
+}
