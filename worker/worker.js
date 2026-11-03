@@ -1270,7 +1270,7 @@ function haversine(a,b,c,d){const rad=x=>x*Math.PI/180,R=6371,dl=rad(c-a),dn=rad
 function mapTargets(){const all=[];for(const v of Object.values(MAP_PLACES_DB||{})){if(Array.isArray(v))for(const p of v)if(p&&p.name&&Array.isArray(p.coords))all.push(p)}return all}
 
 export class GameRoom {
- constructor(ctx,env){this.ctx=ctx;this.env=env;this.ctx.blockConcurrencyWhile(async()=>{const r=await this.ctx.storage.get("room");if(r&&r.endsAt&&r.phase==="playing")await this.ctx.storage.setAlarm(r.endsAt)})}
+ constructor(ctx,env){this.ctx=ctx;this.env=env;this.ctx.blockConcurrencyWhile(async()=>{const r=await this.ctx.storage.get("room");if(r){const alarmAt=Math.min(r.phase==="playing"&&r.endsAt?r.endsAt:Infinity,r.expiresAt||Infinity);if(Number.isFinite(alarmAt))await this.ctx.storage.setAlarm(alarmAt)}})}
  async load(){return await this.ctx.storage.get("room")||null}
  async limited(key){const now=Date.now(),k="rate:"+key;const a=(await this.ctx.storage.get(k)||[]).filter(t=>now-t<RATE_WINDOW_MS);if(a.length>=RATE_MAX){await this.ctx.storage.put(k,a);return true}a.push(now);await this.ctx.storage.put(k,a);return false}
  async save(r){r.updatedAt=Date.now();await this.ctx.storage.put("room",r);const alarmAt=Math.min(r.phase==="playing"&&r.endsAt?r.endsAt:Infinity,r.expiresAt||Infinity);if(Number.isFinite(alarmAt))await this.ctx.storage.setAlarm(alarmAt)}
