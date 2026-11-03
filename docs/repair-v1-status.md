@@ -1,8 +1,8 @@
-# Backend repair v1 — candidate status
+# Backend candidate and production setup status
 
 Branch: `backend/repair-v1`
 Pull request: #1 (draft; not merged)
-Candidate head: `b8b0ed7b7a9e6ef9149effecb12a1c60d40dbfdf`
+Latest documented candidate head before this status update: `b8b0ed7b7a9e6ef9149effecb12a1c60d40dbfdf`
 
 ## Implemented in the candidate
 
@@ -23,30 +23,30 @@ Candidate head: `b8b0ed7b7a9e6ef9149effecb12a1c60d40dbfdf`
 - GitHub Actions run: `41628810752`
 - Result: `success`
 - Job: `test`
-- Checks: Worker syntax, focused Node tests, archived snapshot syntax.
+- Checks: Worker syntax, focused Node tests and archived snapshot syntax.
 - This validates the repository workflow only. It is not a live Cloudflare runtime or multi-device end-to-end test.
 
-## Target architecture
+## Production-first setup decision
 
-The planned full architecture is documented in [target-architecture.md](target-architecture.md): Netlify frontend; Cloudflare Worker API; Durable Objects for authoritative live rooms; D1 for long-term statistics; R2 for binary assets; Queues for idempotent asynchronous match processing; GitHub Actions for validation and controlled deployment.
+The target is the final production topology from the beginning, not a disposable staging stack that later needs renaming or replacement. Final resource names, Worker bindings, API contracts, D1 migrations and deployment workflow should match the eventual live system.
+
+This does **not** authorize switching public traffic or applying an unverified migration. Production resources may be prepared in their final form, but the current public site remains untouched until the frontend is recovered, live Cloudflare state is audited, and all release gates pass.
+
+The full target design, responsibilities, trust boundaries, data model and activation gates are in [target-architecture.md](target-architecture.md).
 
 ## Release blockers
 
-1. **Frontend source missing:** repository has only `frontend/README.md`; the deployed Netlify page was observed showing a missing Firebase configuration state. The actual `index.html` and JavaScript/assets must be recovered before the client can be migrated.
-2. **Live Cloudflare state unknown:** Worker source, bindings, account resources and Durable Object migration history have not been verified. Do not apply the candidate `v1` migration blindly.
-3. **No staging resources yet:** D1, R2 and Queues are target components, not provisioned/bound in this candidate.
-4. **No production-like integration tests:** use real Cloudflare Durable Objects and multiple devices before release.
+1. **Frontend source missing:** repository has only `frontend/README.md`; the deployed Netlify page was observed showing a missing Firebase configuration state. The actual `index.html`, JavaScript and assets are required before the client can be migrated.
+2. **Live Cloudflare state unknown:** Worker source, bindings, account resources and Durable Object migration history have not been verified. Do not apply candidate migration `v1` blindly.
+3. **Production resources not verified:** D1, R2 and Queues resource IDs/bindings have not been confirmed or provisioned.
+4. **No production-like integration tests:** real Cloudflare Durable Objects and multiple devices must be tested before release.
 5. **No release:** PR remains draft; no merge or production deployment has been performed.
 
-## Next implementation sequence
+## Next sequence
 
 1. Recover frontend source and define the versioned Worker API contract.
-2. Read-only audit of live Cloudflare Worker, bindings and migration history.
-3. Provision isolated staging resources and bind staging Worker.
-4. Complete frontend integration and all-mode multi-device tests.
-5. Add D1 schema/migrations and idempotent match persistence.
-6. Add R2 upload flow and Queue consumer with retry/dead-letter handling.
-7. Validate security, TV read-only access, reconnects, backups and rollback.
-8. Only then promote PR and deploy production.
-
-See [target-architecture.md](target-architecture.md) for component responsibilities, trust boundaries, data model and release gates.
+2. Audit live Cloudflare Worker, bindings and migration history with read-only access.
+3. Confirm final production resource names and provision/bind them without switching public traffic.
+4. Complete frontend integration, D1 persistence, R2 asset flow and Queue consumer.
+5. Run all-mode multi-device tests, security checks, backup/restore and rollback checks.
+6. Deploy and smoke-test the final build; switch public traffic only after explicit release approval.
