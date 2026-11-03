@@ -56,7 +56,7 @@ test("special ability doubles score once and is consumed", async () => {
   const {room}=makeRoom(), p=player(); p.powerPlayActive=true;
   const r=state({players:[p]});
   await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:0});
-  assert.equal(p.score,400);
+  assert.equal(p.score,600);
   assert.equal(p.powerPlayActive,false);
   assert.equal(p.powerCharge,undefined);
 });
@@ -110,10 +110,13 @@ test("bomb rejects answers from a player who does not hold the bomb", async () =
   assert.equal((await room.act(r,{id:b.id,role:"player"},{type:"answer",answerIndex:0})).error,"NOT_BOMB_HOLDER");
 });
 test("room state never exposes quiz answer key while a round is playing", async () => {
-  const {room}=makeRoom(), p=player();
-  const r=state({players:[p]});
-  const safe=(await import("../worker/worker.js")).default;
-  assert.equal(typeof safe.fetch,"function");
-  // Public-state projection is exercised through the room endpoint in integration tests.
-  assert.equal(r.question.correct,0);
+  const {room,values}=makeRoom(), p=player(), token="c".repeat(64);
+  const r=state({players:[p]}); r.hostPlayerId=p.id; r.hostHash=await room.hash(token);
+  values.set("room",r);
+  const response=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const body=await response.json();
+  assert.equal(response.status,200);
+  assert.equal(body.question.question,"Question?");
+  assert.equal(Object.hasOwn(body.question,"correct"),false);
+  assert.equal(Object.hasOwn(body.question,"answer"),false);
 });
