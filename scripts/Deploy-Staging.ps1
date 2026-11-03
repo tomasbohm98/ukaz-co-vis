@@ -12,10 +12,17 @@ foreach ($cmd in @('git','node','npm','npx')) {
 $major = [int]((node -p "process.versions.node.split('.')[0]").Trim())
 if ($major -lt 20) { throw "Je potreba Node.js 20+. Nalezeno: $(node --version)" }
 
-if (Test-Path $Work) { Remove-Item $Work -Recurse -Force }
-Write-Host "[1/5] Stahuji vetev $Branch..."
-git clone --depth 1 --branch $Branch $Repo $Work
-if ($LASTEXITCODE -ne 0) { throw "Git clone selhal. Over prihlaseni GitHubu v Git Credential Manager." }
+$ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$LocalRoot = (Resolve-Path (Join-Path $ScriptRoot '..')).Path
+if ((Test-Path (Join-Path $LocalRoot '.git')) -and ((git -C $LocalRoot branch --show-current) -eq $Branch)) {
+  $Work = $LocalRoot
+  Write-Host "[1/5] Pouzivam aktualni checkout vetve $Branch."
+} else {
+  if (Test-Path $Work) { Remove-Item $Work -Recurse -Force }
+  Write-Host "[1/5] Stahuji vetev $Branch..."
+  git clone --depth 1 --branch $Branch $Repo $Work
+  if ($LASTEXITCODE -ne 0) { throw "Git clone selhal. Over prihlaseni GitHubu v Git Credential Manager." }
+}
 Set-Location $Work
 
 Write-Host "[2/5] Overuji prihlaseni do Cloudflare..."
