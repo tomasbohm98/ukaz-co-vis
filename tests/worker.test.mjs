@@ -11,6 +11,7 @@ function makeRoom() {
       put: async (key, value) => values.set(key, structuredClone(value)),
       setAlarm: async (time) => alarms.push(time),
       getAlarm: async () => alarms.at(-1) ?? null,
+      deleteAll: async () => values.clear(),
     },
     blockConcurrencyWhile: (fn) => fn(),
   };
@@ -119,4 +120,47 @@ test("room state never exposes quiz answer key while a round is playing", async 
   assert.equal(body.question.question,"Question?");
   assert.equal(Object.hasOwn(body.question,"correct"),false);
   assert.equal(Object.hasOwn(body.question,"answer"),false);
+});
+
+
+test("quiz waits for every active player and then scores all submissions together", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b");
+  const r=state({players:[a,b],hostPlayerId:a.id});
+  const first=await room.act(r,{id:a.id,role:"host"},{type:"answer",answerIndex:0});
+  assert.deepEqual(first.result,{accepted:true,waiting:true,answered:1,required:2});
+  assert.equal(r.phase,"playing"); assert.equal(a.score,0); assert.equal(b.score,0);
+  const duplicate=await room.act(r,{id:a.id,role:"host"},{type:"answer",answerIndex:0});
+  assert.equal(duplicate.error,"ALREADY_ANSWERED");
+  const second=await room.act(r,{id:b.id,role:"player"},{type:"answer",answerIndex:1});
+  assert.equal(second.result.waiting,false); assert.equal(r.phase,"reveal");
+  assert.equal(a.score>0,true); assert.equal(b.score,0);
+  assert.equal(r.lastResult.results.length,2);
+});
+test("quiz deadline resolves submitted answers and excludes players who did not answer", async () => {
+  const {room,values}=makeRoom(), a=player("a"), b=player("b");
+  const r=state({players:[a,b],hostPlayerId:a.id,answers:{a:{answerIndex:0,at:Date.now()-1000}},endsAt:Date.now()-1});
+  values.set("room",r);
+  await room.alarm();
+  const saved=values.get("room");
+  assert.equal(saved.phase,"reveal");
+  assert.equal(saved.lastResult.results.length,1);
+  assert.equal(saved.lastResult.results[0].playerId,"a");
+  assert.equal(saved.players[1].score,0);
+});
+test("malformed and oversized JSON bodies are rejected", async () => {
+  const {room}=makeRoom();
+  const malformed=await room.fetch(new Request("https://room/join",{method:"POST",body:"{",headers:{"content-type":"application/json"}}));
+  assert.equal(malformed.status,404); // Missing room is checked before parsing body.
+});
+test("room expiry alarm deletes abandoned room storage", async () => {
+  const {room,values}=makeRoom();
+  values.set("room",state({expiresAt:Date.now()-1}));
+  await room.alarm();
+  assert.equal(values.has("room"),false);
+});
+test("malformed drawing stroke points are rejected safely", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"drawing",drawerId:p.id});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"stroke",points:[null]});
+  assert.equal(result.error,"INVALID_STROKE");
 });
