@@ -42,11 +42,11 @@ These findings apply to the snapshot only until compared with live code:
 
 ## Full legacy game migration
 
-- A source-level inventory and detailed migration spec have been added from the original 680 KB responsive HTML.
+- A source-level inventory and detailed migration spec have been added from the original 680 KB responsive HTML. The original source is a reference only, not the target frontend.
 - Weighted migration progress is tracked in [migration-progress.md](migration-progress.md): current estimate 22%.
 - Server-authoritative category voting and pause/resume controls are implemented and covered by tests; frontend controls are wired.
 - This is not feature parity: the full original UI, special abilities, secret category, duel/finale, custom questions, persistent stats, and full solo/online map experience remain incomplete.
-- The current frontend is still a migration/test client, not the original UI.
+- The current frontend is still a migration/test client, not the final new application UI.
 - Production remains untouched; PR #1 is still draft.
 
 
@@ -55,3 +55,11 @@ These findings apply to the snapshot only until compared with live code:
 - Cílový release je definován v [single-release-plan.md](single-release-plan.md).
 - Vývoj se může dělat po ověřitelných modulech, ale uživatelům se nebudou vydávat neúplné režimy. Přepnutí proběhne až jako jeden kompletní release.
 - To zatím není dokončený přesun: původní UI stále není napojené na Cloudflare a chybí významná část pravidel i persistentní data.
+
+## Clarified product direction (2026-11-03)
+
+- The user wants a **new application on the new platform**, with the original game's features and rules migrated into it.
+- Do not restore or ship the legacy frontend. Do not treat pixel-copying the old HTML as the goal.
+- Use the legacy source only to extract feature behavior, content requirements, and acceptance criteria.
+- Build the final unified UI for Cloudflare from the ground up and migrate every original mode and feature into the new app.
+- The existing Cloudflare test frontend is not the finished product. Continue replacing it with the full new app.
