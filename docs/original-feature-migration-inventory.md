@@ -65,11 +65,11 @@ Původní aplikace není jen kvíz. Obsahuje hlavní online kvíz, samostatnou s
 | Slepá mapa | Základní souřadnice a bodování existují |
 | Rizikové body | Částečně existují |
 | Speciální schopnosti | Pouze základní nabití / zdvojení; původní čtyři schopnosti nejsou portované |
-| Hlasování o kategorii | Chybí |
+| Hlasování o kategorii | Částečně migrováno: hlas, validace možností, serverové vyhodnocení a timeout; původní UX / nastavení kategorií je neúplné |
 | Tajná kategorie | Chybí |
 | Vlastní otázky (import/export/sdílení) | Chybí |
 | Duelové finále a finálové násobitele | Chybí |
-| Pauza / pokračování / skip / reveal / rematch | Částečně; je nutné porovnat původní chování |
+| Pauza / pokračování / skip / reveal / rematch | Pauza a pokračování mají serverové akce a testy; skip/reveal/rematch jsou částečné nebo chybí |
 | Reakce a sabotážní efekty | Chybí |
 | Statistiky / rivality / achievementy / žebříčky | Chybí trvalé úložiště a API |
 | Původní kompletní UI | Není migrováno; existuje pouze nová základní obrazovka |
