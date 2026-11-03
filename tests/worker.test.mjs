@@ -147,10 +147,13 @@ test("quiz deadline resolves submitted answers and excludes players who did not 
   assert.equal(saved.lastResult.results[0].playerId,"a");
   assert.equal(saved.players[1].score,0);
 });
-test("malformed and oversized JSON bodies are rejected", async () => {
-  const {room}=makeRoom();
-  const malformed=await room.fetch(new Request("https://room/join",{method:"POST",body:"{",headers:{"content-type":"application/json"}}));
-  assert.equal(malformed.status,404); // Missing room is checked before parsing body.
+test("malformed action JSON is rejected with a client error", async () => {
+  const {room,values}=makeRoom(), p=player(), token="d".repeat(64);
+  const r=state({players:[p]}); r.hostPlayerId=p.id; r.hostHash=await room.hash(token);
+  values.set("room",r);
+  const response=await room.fetch(new Request("https://room/action",{method:"POST",body:"{",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"}}));
+  assert.equal(response.status,400);
+  assert.equal((await response.json()).error,"INVALID_ACTION");
 });
 test("room expiry alarm deletes abandoned room storage", async () => {
   const {room,values}=makeRoom();
