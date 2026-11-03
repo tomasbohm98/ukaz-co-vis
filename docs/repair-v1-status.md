@@ -5,19 +5,23 @@ Source: archived snapshot `recovery/worker-audited-snapshot-2026-11-02.js` (blob
 
 ## Changes applied
 
-- Host bearer-token identity now resolves to the host's actual player UUID. Host permissions and room-member lookup now refer to the same member.
-- Map guesses, anagram/drawing guesses, and drawing strokes reject submissions after the authoritative round deadline.
-- Added a candidate Wrangler configuration with the `GAME_ROOMS` Durable Object binding and a first-class migration.
-- Added focused Node tests for host identity and invalid bearer tokens.
+- Host bearer-token identity resolves to the host's actual player UUID.
+- Map guesses, anagram/drawing guesses and drawing strokes reject submissions after the authoritative deadline.
+- Next-round handling initializes the selected mode (quiz, bomb, anagram, drawing or blind map) rather than always creating a quiz question.
+- Bomb mode can advance from the exploded phase and uses the configured room round count.
+- Candidate Wrangler configuration declares the `GAME_ROOMS` Durable Object binding and a `v1` class migration.
+- Node tests cover host identity, invalid bearer tokens and bomb round continuation.
+- GitHub Actions workflow was expanded to run syntax checks and the Node test suite.
 
 ## Remaining work before release
 
-- Compare the candidate source with the live Cloudflare Worker and the deployed frontend. Neither has been retrieved yet.
-- Repair mode-specific next-round initialization, bomb round progression, quiz answer collection, room expiry and abuse/rate controls.
-- Add full room lifecycle tests and tests for every game mode.
-- Inspect the existing Durable Object namespace, class registration and migration history before selecting any migration. Never apply the candidate migration blindly to production.
+- Compare the candidate source with the live Cloudflare Worker and deployed frontend. Neither has been retrieved yet.
+- Change quiz answer collection to wait for all active players or the deadline before revealing results.
+- Add abandoned-room expiry, rate limits/abuse protections and broader room/mode integration tests.
+- Inspect the existing Durable Object namespace, class registration and migration history before selecting any production migration. Never apply the candidate migration blindly.
 - Confirm API compatibility and migrate the frontend to use this Worker before changing the production traffic path.
 
-## Deployment status
+## Validation and deployment status
 
-Nothing in this branch has been deployed. Production Worker, Netlify frontend, D1, R2 and Queues remain unchanged. Passing unit tests is not proof of production compatibility.
+- The focused test suite is committed, but no completed GitHub Actions result has been retrieved in this session. Do not treat CI as passed until the workflow reports success.
+- Nothing in this branch has been deployed. Production Worker, Netlify frontend, D1, R2 and Queues remain unchanged.
