@@ -65,7 +65,7 @@ test("risk stake is deducted from score on a wrong answer", async () => {
   const {room}=makeRoom(), p=player(); p.score=250; p.riskStake=100;
   const r=state({players:[p],settings:{rounds:5,timeLimit:20,riskPoints:true}});
   const result=await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:1});
-  assert.equal(result.result.gained,-100); assert.equal(p.score,150); assert.equal(p.riskStake,0);
+  assert.equal(result.result.result.results[0].gained,-100); assert.equal(p.score,150); assert.equal(p.riskStake,0);
 });
 test("map guess validates coordinates and prevents a second guess in the same round", async () => {
   const {room}=makeRoom(), p=player();
