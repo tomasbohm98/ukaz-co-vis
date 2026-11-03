@@ -77,7 +77,7 @@ test("map guess validates coordinates and prevents a second guess in the same ro
   const second=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
   assert.equal(second.error,"ALREADY_GUESSED");
 });
-test("drawing canvas can only be cleared by the selected drawer", async () => {\n  const {room}=makeRoom(), p=player(), other=player("p2");\n  const r=state({mode:"drawing",players:[p,other],drawerId:p.id,strokes:[{points:[{x:0,y:0}]}]});\n  assert.equal((await room.act(r,{id:other.id,role:"player"},{type:"clear-strokes"})).error,"NOT_DRAWER");\n  const cleared=await room.act(r,{id:p.id,role:"host"},{type:"clear-strokes"});\n  assert.equal(cleared.result.cleared,true); assert.deepEqual(r.strokes,[]);\n});\n\ntest("drawing strokes are restricted to the selected drawer and bounded", async () => {
+test("drawing canvas can only be cleared by the selected drawer", async () => {\n  const {room}=makeRoom(), p=player(), other=player("p2");\n  const r=state({mode:"drawing",players:[p,other],drawerId:p.id,strokes:[{points:[{x:0,y:0}]}]});\n  assert.equal((await room.act(r,{id:other.id,role:"player"},{type:"clear-strokes"})).error,"NOT_DRAWER");\n  const cleared=await room.act(r,{id:p.id,role:"host"},{type:"clear-strokes"});\n  assert.equal(cleared.result.cleared,true); assert.deepEqual(r.strokes,[]); // server-authoritative clear\n});\n\ntest("drawing strokes are restricted to the selected drawer and bounded", async () => {
   const {room}=makeRoom(), p=player(), other=player("p2");
   const r=state({mode:"drawing",players:[p,other],drawerId:p.id});
   assert.equal((await room.act(r,{id:other.id,role:"player"},{type:"stroke",points:[{x:0,y:0}]})).error,"NOT_DRAWER");
