@@ -45,7 +45,7 @@ test("unknown and malformed bearer tokens are rejected", async () => {
 test("correct quiz answer charges special ability even when risk points are disabled", async () => {
   const {room}=makeRoom(), r=state();
   for(let n=0;n<3;n++) {
-    r.phase="playing"; r.question={id:`q${n}`,q:"Q",a:["yes","no"],correct:0}; r.endsAt=Date.now()+20000;
+    r.phase="playing"; r.answers={}; r.question={id:`q${n}`,q:"Q",a:["yes","no"],correct:0}; r.endsAt=Date.now()+20000;
     const result=await room.act(r,{id:"p1",role:"host"},{type:"answer",answerIndex:0});
     assert.equal(result.error,undefined);
     if(n<2) { r.phase="playing"; r.round++; }
