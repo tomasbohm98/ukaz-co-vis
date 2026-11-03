@@ -53,3 +53,15 @@ test("worker answers CORS preflight",async()=>{
  const r=await Worker.fetch(new Request("https://db.test/db/rooms/ABCD/meta",{method:"OPTIONS",headers:{Origin:"https://test.pages.dev"}}),env);
  assert.equal(r.status,204);assert.equal(r.headers.get("access-control-allow-origin"),"https://test.pages.dev");
 });
+
+test("player statistics namespace is persistent while room data expires",async()=>{
+ const objects=new Map();
+ const env={ALLOWED_ORIGINS:"https://test.pages.dev",LEGACY_DB:{idFromName:n=>n,get:id=>{if(!objects.has(id))objects.set(id,makeDO());const x=objects.get(id);return {fetch:(url,init)=>x.db.fetch(new Request(url,init)),instance:x}}}};
+ const put=await Worker.fetch(new Request("https://db.test/db/playerStats/alice",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({gamesPlayed:4})}),env);
+ assert.equal(put.status,200);
+ const stats=objects.get("stats");
+ assert.equal(stats.alarmAt,null);
+ const roomPut=await Worker.fetch(new Request("https://db.test/db/rooms/ROOM/meta",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({phase:"lobby"})}),env);
+ assert.equal(roomPut.status,200);
+ assert.ok(objects.get("room:ROOM").alarmAt);
+});
