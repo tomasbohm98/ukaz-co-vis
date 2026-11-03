@@ -27,3 +27,6 @@ jobs:
         run: node tests/check-frontend.mjs
       - name: Check archived snapshot syntax
         run: node --check recovery/worker-audited-snapshot-2026-11-02.js
+
+      - name: Validate staging Worker bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config worker/wrangler.staging.toml
