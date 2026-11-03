@@ -13,15 +13,19 @@ Windows PowerShell, Git, Node.js 20+ a přihlášení do Cloudflare přes Wrangl
 
 ## Spuštění
 
-V PowerShellu nejprve ověř/přihlas Wrangler:
+V PowerShellu jednou stáhni pracovní větev (soukromý GitHub repozitář musí být přístupný přes Git Credential Manager):
+
+    git clone --depth 1 --branch backend/repair-v1 https://github.com/tomasbohm98/ukaz-co-vis.git
+    cd ukaz-co-vis
+
+Ověř/přihlas Wrangler:
 
     npx wrangler login
 
 Potom spusť:
 
     Set-ExecutionPolicy -Scope Process Bypass
-    iwr https://raw.githubusercontent.com/tomasbohm98/ukaz-co-vis/backend/repair-v1/scripts/Deploy-Staging.ps1 -OutFile "$env:TEMP\Deploy-Ukaz-Staging.ps1"
-    & "$env:TEMP\Deploy-Ukaz-Staging.ps1"
+    .\scripts\Deploy-Staging.ps1
 
 Skript stáhne větev backend/repair-v1, nasadí staging Worker, ověří /api/health, připraví frontend s automaticky nastavenou adresou API a publikuje testovací web na Cloudflare Pages.
 
