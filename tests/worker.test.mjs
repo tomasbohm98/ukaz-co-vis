@@ -195,6 +195,13 @@ test("HTTP API supports create, join, authenticated state and malformed JSON rej
   const stateResponse=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/state`,{headers:{Authorization:`Bearer ${c.hostToken}`}}),env);
   assert.equal(stateResponse.status,200);
   const stateBody=await stateResponse.json(); assert.equal(stateBody.players.length,2);
+  assert.equal(typeof c.displayToken,"string"); assert.equal(c.displayToken.length,64);
+  const displayState=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/state`,{headers:{Authorization:`Bearer ${c.displayToken}`}}),env);
+  assert.equal(displayState.status,200);
+  const displayBody=await displayState.json(); assert.equal(displayBody.viewer.role,"display");
+  const displayAction=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/action`,{method:"POST",headers:{Authorization:`Bearer ${c.displayToken}`,"content-type":"application/json"},body:JSON.stringify({type:"start",mode:"quiz"})}),env);
+  assert.equal(displayAction.status,403);
+  assert.equal((await displayAction.json()).error,"DISPLAY_READ_ONLY");
   const malformed=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/action`,{method:"POST",headers:{Authorization:`Bearer ${j.playerToken}`,"content-type":"application/json"},body:"{"}),env);
   assert.equal(malformed.status,400);
 });
