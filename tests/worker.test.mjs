@@ -213,3 +213,19 @@ test("HTTP API supports create, join, authenticated state and malformed JSON rej
   const malformed=await worker.fetch(new Request(`https://game.test/api/rooms/${c.roomCode}/action`,{method:"POST",headers:{Authorization:`Bearer ${j.playerToken}`,"content-type":"application/json"},body:"{"}),env);
   assert.equal(malformed.status,400);
 });
+
+
+test("public player state exposes only the current player's gameplay meters needed by the UI", async () => {
+  const {room,values}=makeRoom(), p=player(), token="e".repeat(64);
+  p.powerReady=true; p.powerCharge=3; p.riskStake=40; p.streak=2;
+  const r=state({players:[p]}); r.hostPlayerId=p.id; r.hostHash=await room.hash(token);
+  values.set("room",r);
+  const response=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const body=await response.json();
+  assert.equal(response.status,200);
+  assert.equal(body.players[0].powerReady,true);
+  assert.equal(body.players[0].powerCharge,3);
+  assert.equal(body.players[0].riskStake,40);
+  assert.equal(body.players[0].streak,2);
+  assert.equal(Object.hasOwn(body.players[0],"tokenHash"),false);
+});
