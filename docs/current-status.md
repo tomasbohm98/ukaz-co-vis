@@ -63,3 +63,11 @@ These findings apply to the snapshot only until compared with live code:
 - Use the legacy source only to extract feature behavior, content requirements, and acceptance criteria.
 - Build the final unified UI for Cloudflare from the ground up and migrate every original mode and feature into the new app.
 - The existing Cloudflare test frontend is not the finished product. Continue replacing it with the full new app.
+
+## Staging test environment preparation (2026-11-03)
+
+- Added a separate Wrangler config for Worker `ukaz-co-vis-game-staging` with its own Durable Object namespace.
+- Added a PowerShell deployment script that clones the work branch, deploys the staging Worker, verifies `/api/health`, injects the resulting API URL into the current test frontend, and publishes it to a separate Cloudflare Pages project.
+- Added CI dry-run validation for the staging Worker config.
+- **Not yet deployed:** this environment requires the user's local Wrangler Cloudflare login and Git access. No Cloudflare deployment has been claimed or performed from this workspace.
+- The staging release exposes the existing five-mode backend/test UI for early functional testing. It is not feature parity; missing legacy features remain in development.
