@@ -1,6 +1,14 @@
 name = "ukaz-co-vis-game-staging"
 main = "worker.js"
 compatibility_date = "2026-10-31"
+migrations_dir = "migrations"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ukaz-co-vis-staging"
+# Fill this with the ID returned by: npx wrangler d1 create ukaz-co-vis-staging
+# No placeholder ID is used: deployment must wait until the real database exists.
+database_id = "CREATE_D1_DATABASE_FIRST"
 
 [[durable_objects.bindings]]
 name = "GAME_ROOMS"
