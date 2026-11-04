@@ -1313,7 +1313,9 @@ export class GameRoom {
  if(b.type==="activate-power"){if(r.phase!=="playing"||!p.powerReady||p.powerPlayActive)return{error:"POWER_NOT_READY",status:409};p.powerReady=false;p.powerPlayActive=true;return{result:{active:true}}}
  if(b.type==="reveal"){if(!host)return{error:"HOST_ONLY",status:403};if(r.phase!=="playing")return{error:"BAD_PHASE",status:409};r.phase="reveal";r.lastMessage="Kolo ukončeno moderátorem";return{result:{revealed:true}}}
  if(b.type==="explode"){if(r.mode!=="bomb"||r.phase!=="playing")return{error:"BAD_PHASE",status:409};if(now<r.detonateAt)return{error:"NOT_YET",status:409};const holder=this.player(r,r.holderId);if(holder)holder.penalties=(holder.penalties||0)+1;r.phase="exploded";r.lastMessage="Bomba vybuchla";if(r.round>=r.settings.rounds){r.phase="end";r.status="finished"}return{result:{explodedHolderId:r.holderId}}}
- if(b.type==="kick"){if(!host)return{error:"HOST_ONLY",status:403};const target=r.players.findIndex(x=>x.id===b.playerId);if(target<0)return{error:"PLAYER_NOT_FOUND",status:404};if(r.players[target].id===r.hostPlayerId)return{error:"CANNOT_KICK_HOST"};r.players.splice(target,1);r.orderIds=r.orderIds.filter(x=>x!==b.playerId);return{result:{kicked:true}}}
+ if(b.type==="heartbeat"){p.connected=true;p.lastSeenAt=now;return{result:{connected:true}}}
+ if(b.type==="leave"){if(host)return{error:"HOST_CANNOT_LEAVE",status:403};p.connected=false;p.leftAt=now;return{result:{left:true}}}
+ if(b.type==="kick"){if(!host)return{error:"HOST_ONLY",status:403};const target=r.players.find(x=>x.id===b.playerId);if(!target)return{error:"PLAYER_NOT_FOUND",status:404};if(target.id===r.hostPlayerId)return{error:"CANNOT_KICK_HOST"};target.connected=false;target.kickedAt=now;r.orderIds=r.orderIds.filter(x=>x!==b.playerId);return{result:{kicked:true}}}
  if(b.type==="end"){if(!host)return{error:"HOST_ONLY",status:403};r.phase="end";r.status="finished";r.question=null;return{result:{finished:true}}}
  return{error:"UNKNOWN_ACTION",status:404}} 
  resolveQuiz(r,now){
