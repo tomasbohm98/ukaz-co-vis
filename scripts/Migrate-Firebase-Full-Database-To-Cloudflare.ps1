@@ -45,6 +45,9 @@ function Import-Node([string]$Path,$Value) {
     $script:Writes.Add([pscustomobject]@{ Path=$Path; Json=$json; Bytes=$bytes })
     return
   }
+  if ($Value -is [System.Collections.IList]) {
+    throw "Pole $Path má $bytes bajtů a nelze je rozdělit bez změny struktury. Import byl zastaven."
+  }
   $children = @(Get-NodeChildren $Value)
   if ($children.Count -eq 0) {
     throw "Položka $Path má $bytes bajtů a nelze ji bezpečně rozdělit. Import byl zastaven."
