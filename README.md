@@ -29,3 +29,9 @@ See [docs/current-status.md](docs/current-status.md) and [docs/architecture.md](
 ## Security
 
 Never commit API keys, Cloudflare tokens, runner credentials, Firebase private credentials, or production secrets. Use GitHub Actions secrets and Cloudflare secrets for deployment credentials.
+
+## Windows quick setup
+
+For the current isolated development branch, see [Windows PC setup](docs/STAGING-TESTING-CS.md). The one-command preparation script is `scripts/Pripravit-PC-a-D1.ps1`. It checks the local tools, gets the branch and prepares the staging D1 schema. It does not deploy production or remove Firebase.
+
+Do not run the older `scripts/Deploy-Staging.ps1`; it targets the retired transitional database path. The game Worker must finish its D1 API integration before staging deployment.
