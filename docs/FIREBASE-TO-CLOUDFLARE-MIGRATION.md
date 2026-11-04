@@ -5,7 +5,7 @@
 Migrační skript čte celý kořen Firebase Realtime Database přes `/.json`, nejprve vytvoří lokální JSON zálohu a následně přenese všechny kořenové větve do Cloudflare Legacy DB.
 
 - `playerStats`: trvalá data hráčských profilů.
-- `rooms`: existující herní místnosti a jejich podstromy. Cloudflare je ukládá do samostatných Durable Objects s původní šestiměsíční? Ne — **šestihodinovou expirací**, stejně jako dosavadní legacy vrstva.
+- `rooms`: existující herní místnosti a jejich podstromy. Cloudflare je ukládá do samostatných Durable Objects s **šestihodinovou expirací**, stejně jako dosavadní legacy vrstva.
 - Ostatní kořenové větve: ukládají se do trvalého Durable Object úložiště.
 
 Skript nepřepisuje ani nemaže Firebase. Po importu načte každou zapsanou cest zpět a porovná JSON. Při chybě skončí a ponechá zálohu i manifest.
