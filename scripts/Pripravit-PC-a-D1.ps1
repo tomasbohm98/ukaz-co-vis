@@ -79,8 +79,36 @@ if (-not $SkipCloudflare) {
     } else {
       $databaseId = [string]$db[0].uuid
       if (-not $databaseId) { $databaseId = [string]$db[0].database_id }
+      if (-not $databaseId) { $databaseId = [string]$db[0].id }
     }
-    if ($databaseId -notmatch '^[0-9a-fA-F-]{20,}$') { throw "Neplatné nebo chybějící D1 ID: '$databaseId'. Zkontroluj výstup wrangler d1 list --json." }
+    if ($databaseId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
+
+    $toml = [System.IO.File]::ReadAllText($ConfigTemplate)
+    if ($toml -notmatch '(?m)^\[\[d1_databases\]\]') { throw 'V šabloně wrangler.staging.toml chybí vazba D1.' }
+    $toml = [regex]::Replace($toml,'(?m)^database_id\s*=\s*"[^"]*"','database_id = "' + $databaseId + '"')
+    [System.IO.File]::WriteAllText($Config,$toml,[System.Text.UTF8Encoding]::new($false))
+    Write-Host "Lokální D1 konfigurace vytvořena: worker\wrangler.staging.local.toml" -ForegroundColor Green
+
+    Run 'Aplikace finálního D1 schématu na staging' {
+      npx.cmd wrangler d1 migrations apply $DbName --remote --config .\wrangler.staging.local.toml
+    }
+    Run 'Kontrola tabulek v D1' {
+      npx.cmd wrangler d1 execute $DbName --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;" --config .\wrangler.staging.toml
+    }
+  } finally { Pop-Location }
+} else {
+  Write-Host 'Cloudflare část přeskočena (-SkipCloudflare).' -ForegroundColor Yellow
+}
+
+Write-Host ""
+Write-Host '=== PŘÍPRAVA DOKONČENA ===' -ForegroundColor Green
+Write-Host "Projekt: $ProjectPath"
+Write-Host "Větev:   $Branch"
+Write-Host 'D1 schéma je připravené, pokud nebylo použito -SkipCloudflare.'
+Write-Host 'Záměrně se nic nenasazuje do produkce.'
+Write-Host 'Staging Worker se nasadí až po dokončení jeho D1 API; samotné vytvoření schématu ještě nepřepíná hru na D1.'
+Write-Host 'Další práce pokračuje přímo v tomto projektu. Výpis případné chyby pošli celý.'
+) { throw "Neplatné nebo chybějící UUID D1: '$databaseId'. Skript odmítl pokračovat, aby nepoužil placeholder. Zkontroluj výstup wrangler d1 list --json." }
 
     $toml = [System.IO.File]::ReadAllText($ConfigTemplate)
     if ($toml -notmatch '(?m)^\[\[d1_databases\]\]') { throw 'V šabloně wrangler.staging.toml chybí vazba D1.' }
