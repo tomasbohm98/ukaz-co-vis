@@ -273,3 +273,34 @@ test("non-host cannot pause or resume a room", async () => {
   r.phase="paused";
   assert.equal((await room.act(r,{id:p.id,role:"player"},{type:"resume"})).error,"HOST_ONLY");
 });
+
+
+test("heartbeat restores a disconnected player without changing their identity", async () => {
+  const {room}=makeRoom(), p=player("reconnect-me");
+  p.connected=false;
+  const r=state({players:[p]});
+  const result=await room.act(r,{id:p.id,role:"player"},{type:"heartbeat"});
+  assert.equal(result.error,undefined);
+  assert.equal(p.connected,true);
+  assert.ok(p.lastSeenAt>0);
+});
+
+test("leave and kick preserve the player record but remove them from active answer quorum", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");
+  const r=state({players:[host,guest],hostPlayerId:host.id});
+  const left=await room.act(r,{id:guest.id,role:"player"},{type:"leave"});
+  assert.equal(left.result.left,true);
+  assert.equal(guest.connected,false);
+  assert.equal(r.players.length,2);
+  const kicked=await room.act(r,{id:host.id,role:"host"},{type:"kick",playerId:guest.id});
+  assert.equal(kicked.result.kicked,true);
+  assert.equal(guest.connected,false);
+  assert.equal(r.orderIds.includes(guest.id),false);
+});
+
+test("host cannot leave its own room and ordinary players cannot kick", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");
+  const r=state({players:[host,guest],hostPlayerId:host.id});
+  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"leave"})).error,"HOST_CANNOT_LEAVE");
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
+});
