@@ -65,3 +65,14 @@ test("player statistics namespace is persistent while room data expires",async()
  assert.equal(roomPut.status,200);
  assert.ok(objects.get("room:ROOM").alarmAt);
 });
+
+test("migration can read complete namespace roots and keeps non-room roots persistent",async()=>{
+ const objects=new Map();
+ const env={ALLOWED_ORIGINS:"https://test.pages.dev",LEGACY_DB:{idFromName:n=>n,get:id=>{if(!objects.has(id))objects.set(id,makeDO());const x=objects.get(id);return {fetch:(url,init)=>x.db.fetch(new Request(url,init)),instance:x}}}};
+ await Worker.fetch(new Request("https://db.test/db/playerStats/alice",{method:"PUT",body:JSON.stringify({gamesPlayed:2})}),env);
+ const root=await Worker.fetch(new Request("https://db.test/db/playerStats"),env);
+ assert.deepEqual((await root.json()).value,{alice:{gamesPlayed:2}});
+ assert.equal(objects.get("stats").alarmAt,null);
+ await Worker.fetch(new Request("https://db.test/db/appSettings",{method:"PUT",body:JSON.stringify({theme:"dark"})}),env);
+ assert.equal(objects.get("misc").alarmAt,null);
+});
