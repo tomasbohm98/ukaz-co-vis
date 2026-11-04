@@ -65,9 +65,15 @@ if (-not $SkipCloudflare) {
     if ($LASTEXITCODE -ne 0) { throw "Could not list D1 databases: $listText" }
     $jsonStart = $listText.IndexOf('[')
     if ($jsonStart -lt 0) { throw "Wrangler did not return a JSON array: $listText" }
-    $dbs = @($listText.Substring($jsonStart) | ConvertFrom-Json)
-    $db = @($dbs | Where-Object { $_.name -eq $DbName } | Select-Object -First 1)
-    if ($db.Count -eq 0) {
+    $dbs = ConvertFrom-Json -InputObject $listText.Substring($jsonStart)
+    $db = $null
+    foreach ($candidate in $dbs) {
+      if ($candidate -and $candidate.name -eq $DbName) {
+        $db = $candidate
+        break
+      }
+    }
+    if (-not $db) {
       Write-Host "Creating D1 database $DbName..."
       $createText = (& npx.cmd wrangler d1 create $DbName 2>&1 | Out-String)
       if ($LASTEXITCODE -ne 0) { throw "D1 creation failed: $createText" }
@@ -75,18 +81,25 @@ if (-not $SkipCloudflare) {
       if ($LASTEXITCODE -ne 0) { throw "Could not re-list D1 databases: $listText" }
       $jsonStart = $listText.IndexOf('[')
       if ($jsonStart -lt 0) { throw "Wrangler did not return a JSON array: $listText" }
-      $dbs = @($listText.Substring($jsonStart) | ConvertFrom-Json)
-      $db = @($dbs | Where-Object { $_.name -eq $DbName } | Select-Object -First 1)
+      $dbs = ConvertFrom-Json -InputObject $listText.Substring($jsonStart)
+      foreach ($candidate in $dbs) {
+        if ($candidate -and $candidate.name -eq $DbName) {
+          $db = $candidate
+          break
+        }
+      }
     }
-    if ($db.Count -eq 0) { throw "D1 database '$DbName' was not found after lookup/creation." }
+    if (-not $db) { throw "D1 database '$DbName' was not found after lookup/creation." }
 
-    $databaseId = ''
-    foreach ($field in @('uuid','database_id','id')) {
-      $property = $db[0].PSObject.Properties[$field]
-      if ($property -and $property.Value) { $databaseId = [string]$property.Value; break }
-    }
+    $databaseId = [string]$db.uuid
+    if (-not $databaseId) { $databaseId = [string]$db.database_id }
+    if (-not $databaseId) { $databaseId = [string]$db.id }
     if ($databaseId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
-      throw "D1 was found but Wrangler did not expose a valid UUID. Object fields: $(($db[0].PSObject.Properties.Name) -join ', '). No config was written."
+      $fieldNames = @()
+      if ($db -is [System.Management.Automation.PSCustomObject]) {
+        $fieldNames = @($db.PSObject.Properties | ForEach-Object { $_.Name })
+      }
+      throw "D1 was found but Wrangler did not expose a valid UUID. Object fields: $($fieldNames -join ', '). No config was written."
     }
 
     $toml = [System.IO.File]::ReadAllText($ConfigTemplate)
