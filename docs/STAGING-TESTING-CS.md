@@ -1,51 +1,42 @@
-# Rychlé spuštění nové platformy pro testování
+# Nejrychlejší příprava Windows PC — Ukaž co víš
 
-Tento postup nasadí oddělené testovací prostředí s kompletním původním herním rozhraním:
-- Cloudflare Worker: ukaz-co-vis-game-staging
-- Cloudflare Pages: ukaz-co-vis-game-staging
-- Samostatný Durable Object namespace pro staging Worker.
-- Původní kompletní frontend, jehož Firebase SDK je nahrazeno Cloudflare kompatibilní databázovou vrstvou.
-- Produkční web, produkční Worker a Firebase zůstanou beze změny.
+## Co je potřeba
+- Windows 10/11
+- Git for Windows
+- Node.js 20 nebo novější (doporučeno aktuální LTS)
+- účet Cloudflare s přístupem k projektu
+- přístup do soukromého GitHub repozitáře přes Git Credential Manager
 
-## Požadavky
+Docker není pro tuto fázi potřeba. Wrangler používá Cloudflare přímo.
 
-Windows PowerShell, Git, Node.js 20+ a přihlášení do Cloudflare přes Wrangler. Git musí mít přístup k soukromému repozitáři.
+## Jediný přípravný skript
 
-## Spuštění
+Otevři PowerShell a spusť:
 
-V PowerShellu jednou stáhni pracovní větev (soukromý GitHub repozitář musí být přístupný přes Git Credential Manager):
+```powershell
+git clone --branch backend/repair-v1 --depth 1 https://github.com/tomasbohm98/ukaz-co-vis.git "$HOME\UkazCoVis"
+cd "$HOME\UkazCoVis"
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\Pripravit-PC-a-D1.ps1
+```
 
-    git clone --depth 1 --branch backend/repair-v1 https://github.com/tomasbohm98/ukaz-co-vis.git
-    cd ukaz-co-vis
+Skript:
+1. ověří Git a Node.js,
+2. stáhne nebo bezpečně aktualizuje správnou vývojovou větev,
+3. ověří přihlášení do Cloudflare a případně otevře autorizaci v prohlížeči,
+4. vytvoří staging D1 databázi, pokud ještě neexistuje,
+5. doplní její skutečné ID do konfigurace,
+6. aplikuje SQL migrace a ověří vytvořené tabulky.
 
-Ověř/přihlas Wrangler:
+Pokud už projekt máš v jiné složce, spusť skript s parametrem:
+```powershell
+.\scripts\Pripravit-PC-a-D1.ps1 -ProjectPath "D:\Tvoje\UkazCoVis"
+```
 
-    npx wrangler login
+Skript nic nenasazuje do produkce a nemaže Firebase.
 
-Potom spusť:
+## Co se zatím nespouští
+Nespouštěj starý `Deploy-Staging.ps1`. Ten patří k původní přechodné databázové vrstvě a není součástí finální architektury. Herní Worker zatím potřebuje dokončit D1 repository/API napojení; samotné vytvoření D1 databáze ještě nepřepíná frontend ani herní data.
 
-    Set-ExecutionPolicy -Scope Process Bypass
-    .\scripts\Deploy-Staging.ps1
-
-Skript použije checkout větve backend/repair-v1, nasadí staging Worker, ověří /api/health, připraví frontend s automaticky nastavenou adresou API a publikuje testovací web na Cloudflare Pages.
-
-## Aktuální rozsah testovací verze
-
-Staging zpřístupní původní UI a jeho původní obrazovky/režimy, ale databázové operace už směřují do Cloudflare Durable Objects. Kompatibilní most podporuje čtení, zápis, aktualizace, mazání, push, value/child_added listenery a compare-and-set transakce. Některá původní pravidla a bodování stále běží v klientovi; tento most je určen jen k izolovanému testování, nikoli jako veřejná produkční bezpečnostní hranice.
-
-## Důležité
-
-- Používá se samostatný název Workeru i Pages projektu.
-- Produkční Worker ani doména se tímto skriptem nemění.
-- Skript nemigruje produkční data ani neprovádí změny Firebase/Netlify.
-- Po spuštění lze testovat na uvedené URL; výpis a případné chyby poslouží k navázání dalších testů.
-
-## Migrace trvalých statistik
-
-Po nasazení legacy DB Workeru lze přenést hráčské profily a statistiky:
-
-    .\scripts\Migrate-Firebase-Stats-To-Cloudflare.ps1 -CloudflareDbUrl "https://URL-LEGACY-DB.workers.dev"
-
-Skript vytvoří lokální JSON zálohu, přenese každý profil samostatně a ověří počet. Firebase nemaže. Aktivní místnosti se záměrně nepřenášejí.
-
-Podrobný stav a zbývající práce: [CLOUDFLARE-MIGRATION-CS.md](CLOUDFLARE-MIGRATION-CS.md).
+## Když se něco zastaví
+Zkopíruj celý červený výpis PowerShellu. Nikam neposílej Cloudflare API tokeny, hesla ani privátní klíče. Přihlašování probíhá přes oficiální Wrangler okno.
