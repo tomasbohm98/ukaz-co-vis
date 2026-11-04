@@ -10,3 +10,4 @@ Thumbs.db
 coverage/
 dist/
 build/
+worker/wrangler.staging.local.toml
