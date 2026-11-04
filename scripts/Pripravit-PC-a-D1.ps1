@@ -7,7 +7,8 @@ $ErrorActionPreference = 'Stop'
 $Repo = 'https://github.com/tomasbohm98/ukaz-co-vis.git'
 $Branch = 'backend/repair-v1'
 $DbName = 'ukaz-co-vis-staging'
-$Config = Join-Path $ProjectPath 'worker\wrangler.staging.toml'
+$ConfigTemplate = Join-Path $ProjectPath 'worker\wrangler.staging.toml'
+$Config = Join-Path $ProjectPath 'worker\wrangler.staging.local.toml'
 $Migration = Join-Path $ProjectPath 'worker\migrations\0001_initial.sql'
 
 function Require-Command([string]$Name,[string]$Hint) {
@@ -81,14 +82,14 @@ if (-not $SkipCloudflare) {
     }
     if ($databaseId -notmatch '^[0-9a-fA-F-]{20,}$') { throw "Neplatné nebo chybějící D1 ID: '$databaseId'. Zkontroluj výstup wrangler d1 list --json." }
 
-    $toml = [System.IO.File]::ReadAllText($Config)
-    if ($toml -notmatch '(?m)^\[\[d1_databases\]\]') { throw 'V wrangler.staging.toml chybí vazba D1.' }
+    $toml = [System.IO.File]::ReadAllText($ConfigTemplate)
+    if ($toml -notmatch '(?m)^\[\[d1_databases\]\]') { throw 'V šabloně wrangler.staging.toml chybí vazba D1.' }
     $toml = [regex]::Replace($toml,'(?m)^database_id\s*=\s*"[^"]*"','database_id = "' + $databaseId + '"')
     [System.IO.File]::WriteAllText($Config,$toml,[System.Text.UTF8Encoding]::new($false))
-    Write-Host "D1 ID nastaveno v worker\wrangler.staging.toml: $databaseId" -ForegroundColor Green
+    Write-Host "Lokální D1 konfigurace vytvořena: worker\wrangler.staging.local.toml" -ForegroundColor Green
 
     Run 'Aplikace finálního D1 schématu na staging' {
-      npx.cmd wrangler d1 migrations apply $DbName --remote --config .\wrangler.staging.toml
+      npx.cmd wrangler d1 migrations apply $DbName --remote --config .\wrangler.staging.local.toml
     }
     Run 'Kontrola tabulek v D1' {
       npx.cmd wrangler d1 execute $DbName --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;" --config .\wrangler.staging.toml
