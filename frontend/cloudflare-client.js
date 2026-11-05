@@ -7,10 +7,10 @@ export class UkazCloudflareClient {
     this.baseUrl=baseUrl.replace(/\/+$/,""); this.token=token; this.onError=onError;
   }
   setToken(token){this.token=token;}
-  async request(path,{method="GET",body}={}) {
+  async request(path,{method="GET",body,authToken=this.token}={}) {
     const headers={"Accept":"application/json"};
     if(body!==undefined) headers["Content-Type"]="application/json";
-    if(this.token) headers.Authorization="Bearer "+this.token;
+    if(authToken) headers.Authorization="Bearer "+authToken;
     let response;
     try {
       response=await fetch(this.baseUrl+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
