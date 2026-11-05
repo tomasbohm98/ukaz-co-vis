@@ -4,7 +4,7 @@
 export class UkazCloudflareClient {
   constructor({baseUrl, token=null, onError=()=>{}}={}) {
     if (!baseUrl) throw new Error("Chybí URL Cloudflare Workeru.");
-    this.baseUrl=baseUrl.replace(/\/+$/,""); this.token=token; this.onError=onError;
+    this.baseUrl=baseUrl.replace(/\/+$/,""); this.token=token; this.identityToken=null; this.onError=onError;
   }
   setToken(token){this.token=token;}
   async request(path,{method="GET",body,authToken=this.token}={}) {
@@ -38,8 +38,34 @@ export class UkazCloudflareClient {
     return data;
   }
   health(){return this.request("/api/health");}
-  createRoom(name){return this.request("/api/rooms",{method:"POST",body:{name}});}
-  joinRoom(code,name){return this.request("/api/rooms/"+encodeURIComponent(code)+"/join",{method:"POST",body:{name}});}
+  async ensureIdentity(){
+    if(this.identityToken)return this.identityToken;
+    const key="ukaz-player-identity-v1";
+    let saved=null;
+    try{saved=localStorage.getItem(key)}catch{}
+    if(saved){
+      try{
+        const resolved=await this.request("/api/identity",{method:"POST",authToken:saved});
+        this.identityToken=resolved.identityToken;
+        return this.identityToken;
+      }catch(e){
+        if(e.code!=="INVALID_IDENTITY"&&e.code!=="UNAUTHORIZED")throw e;
+        try{localStorage.removeItem(key)}catch{}
+      }
+    }
+    const created=await this.request("/api/identity",{method:"POST",authToken:null});
+    this.identityToken=created.identityToken;
+    try{localStorage.setItem(key,this.identityToken)}catch{}
+    return this.identityToken;
+  }
+  async createRoom(name){
+    const identity=await this.ensureIdentity();
+    return this.request("/api/rooms",{method:"POST",body:{name},authToken:identity});
+  }
+  async joinRoom(code,name){
+    const identity=await this.ensureIdentity();
+    return this.request("/api/rooms/"+encodeURIComponent(code)+"/join",{method:"POST",body:{name},authToken:identity});
+  }
   state(code){return this.request("/api/rooms/"+encodeURIComponent(code)+"/state");}
   action(code,type,extra={}){return this.request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra}});}
 }
