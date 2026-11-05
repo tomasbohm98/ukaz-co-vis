@@ -23,6 +23,8 @@ jobs:
         run: node --check worker/worker.js
       - name: Run focused Worker tests
         run: node --test tests/worker.test.mjs
+      - name: Run persistent identity tests
+        run: node --test tests/identity.test.mjs
       - name: Install legacy frontend dependencies
         run: npm install --prefix frontend/legacy --no-audit --no-fund
       - name: Check frontend module syntax and local assets
