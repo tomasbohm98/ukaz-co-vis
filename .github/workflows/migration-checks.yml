@@ -1,0 +1,32 @@
+name: Cloudflare migration checks
+
+on:
+  push:
+    branches:
+      - migration/**
+  pull_request:
+    branches:
+      - feature/**
+      - migration/**
+
+jobs:
+  migration-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker and persistence module syntax
+        run: |
+          node --check worker/worker.js
+          node --check worker/results.js
+          node --check worker/stats.js
+          node --check worker/profile.js
+          node --check worker/identity.js
+      - name: Run authoritative game tests
+        run: node --test tests/worker.test.mjs
+      - name: Run D1 completion persistence tests
+        run: node --test tests/results.test.mjs
+      - name: Run persistent identity tests
+        run: node --test tests/identity.test.mjs
