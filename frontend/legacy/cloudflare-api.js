@@ -3,7 +3,7 @@
   "use strict";
   const API=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").replace(/\/+$/,"");
   const IDENTITY_KEY="ukaz-player-identity-v1";
-  let identityToken=null, roomToken=null, roomCode=null;
+  let identityToken=null, roomToken=null, roomCode=null, roomTokens={};
   const subscriptions=new Map();
 
   async function request(path,{method="GET",body,token=roomToken}={}){
@@ -29,8 +29,9 @@
     identityToken=created.identityToken;try{localStorage.setItem(IDENTITY_KEY,identityToken)}catch{}
     return identityToken;
   }
-  function setRoom(code,token){roomCode=code;roomToken=token;try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code,token}));}catch{}}
-  function restoreRoom(){try{const s=JSON.parse(sessionStorage.getItem("ukaz-room-session-v1")||"null");if(s&&s.code&&s.token)setRoom(s.code,s.token);}catch{}}
+  function setRoom(code,token){roomCode=code;roomToken=token;if(code&&token)roomTokens[code]=token;try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code,token,rooms:roomTokens}));}catch{}}
+  function tokenFor(code){return roomTokens[code]||(code===roomCode?roomToken:null)}
+  function restoreRoom(){try{const s=JSON.parse(sessionStorage.getItem("ukaz-room-session-v1")||"null");if(s&&s.rooms&&typeof s.rooms==="object")roomTokens=s.rooms;if(s&&s.code&&s.token){roomCode=s.code;roomToken=s.token;roomTokens[s.code]=s.token;}}catch{}}
   restoreRoom();
 
   const api={
@@ -52,7 +53,7 @@
       return joined;
     },
     setRoom,
-    clearRoom(){roomCode=null;roomToken=null;try{sessionStorage.removeItem("ukaz-room-session-v1")}catch{}},
+    clearRoom(code=roomCode){if(code)delete roomTokens[code];if(code===roomCode){roomCode=null;roomToken=null;}try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code:roomCode,token:roomToken,rooms:roomTokens}));}catch{}},
     get roomCode(){return roomCode;},
     async statsMe(){const identity=await ensureIdentity();return request("/api/stats/me",{token:identity});},
     async recordMapResult(hits,points,category){const identity=await ensureIdentity();return request("/api/stats/map",{method:"POST",body:{hits,points,category},token:identity});},
