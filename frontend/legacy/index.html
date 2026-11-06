@@ -2119,76 +2119,83 @@ function computeBadges(players, preFinalSnapshot){
   return badges;
 }
 
-/* ---------------- Cloudflare HELPERS ---------------- */
-async function setMeta(code, meta){ await db.ref(`rooms/${code}/meta`).set(meta); }
-async function getMetaOnce(code){ const snap = await db.ref(`rooms/${code}/meta`).get(); return snap.exists() ? snap.val() : null; }
+/* ---------------- CLOUDFLARE DOMAIN API ---------------- */
 let isKicked = false;
-async function setPlayer(code, pid, data){ if(isKicked) return; await db.ref(`rooms/${code}/players/${pid}`).set(data); }
-async function setHazard(code, round, attackerId, data){ if(code!==window.ukazCloudflareAPI.roomCode) throw new Error("Místnost není aktivní."); return window.ukazCloudflareAPI.room.setHazard(round,data.target,data); }
+async function setMeta(code, meta){
+  if(code!==window.ukazCloudflareAPI.roomCode) throw new Error("Místnost není aktivní.");
+  return window.ukazCloudflareAPI.room.setClassicMeta(meta,code);
+}
+async function getMetaOnce(code){
+  try{return await window.ukazCloudflareAPI.room.classicMeta(code);}
+  catch(error){
+    const preview=await window.ukazCloudflareAPI.room.preview(code);
+    return preview.classicMeta;
+  }
+}
+async function setPlayer(code, pid, data){
+  if(isKicked) return;
+  if(pid!==myId) throw new Error("Nelze upravit profil jiného hráče.");
+  return window.ukazCloudflareAPI.room.updateClassicPlayer(data,code);
+}
+async function setHazard(code, round, attackerId, data){
+  if(code!==window.ukazCloudflareAPI.roomCode) throw new Error("Místnost není aktivní.");
+  return window.ukazCloudflareAPI.room.setHazard(round,data.target,data);
+}
 async function kickPlayer(pid){
   if(!roomCode) return;
   try{ await window.ukazCloudflareAPI.room.kick(pid); }catch(e){}
 }
-function sanitizeNameKey(name){
-  return (name||'').trim().toLowerCase().replace(/[.#$\[\]/]/g, '_') || 'hrac';
-}
-async function updatePlayerStats(name, finalScore, correctCount, favCategory, sabotagesUsedThisGame, won, bestStreakThisGame){
+async function updatePlayerStats(){
+  // Legacy client-side scoring is not trusted for D1 aggregate writes.
+  // The server-authoritative completion endpoint will replace this read-only
+  // display when the classic quiz scoring rules have been migrated.
   try{
-    const nameKey = sanitizeNameKey(name);
-    const ref = db.ref(`playerStats/${nameKey}`);
-    const snap = await ref.get();
-    const prev = snap.exists() ? snap.val() : { gamesPlayed:0, bestScore:0, totalScore:0, totalCorrect:0, totalSabotagesUsed:0, wins:0, bestStreakEver:0, categoryCounts:{} };
-    const categoryCounts = prev.categoryCounts || {};
-    if(favCategory) categoryCounts[favCategory] = (categoryCounts[favCategory]||0) + 1;
-    const rivalries = { ...(prev.rivalries || {}) };
-    // Each player's own profile records head-to-head results, avoiding shared writes to other profiles.
-    (latestPlayers || []).filter(p => p && p.name && p.name.trim().toLocaleLowerCase() !== name.trim().toLocaleLowerCase()).forEach(opponent => {
-      const key = sanitizeNameKey(opponent.name);
-      const old = rivalries[key] || { displayName: opponent.name, games: 0, wins: 0, losses: 0, ties: 0 };
-      old.displayName = opponent.name;
-      old.games = (old.games || 0) + 1;
-      if(finalScore > (Number(opponent.score)||0)) old.wins = (old.wins || 0) + 1;
-      else if(finalScore < (Number(opponent.score)||0)) old.losses = (old.losses || 0) + 1;
-      else old.ties = (old.ties || 0) + 1;
-      rivalries[key] = old;
-    });
-    const updated = {
-      displayName: name,
-      rivalries,
-      gamesPlayed: (prev.gamesPlayed||0) + 1,
-      bestScore: Math.max(prev.bestScore||0, finalScore),
-      totalScore: (prev.totalScore||0) + finalScore,
-      totalCorrect: (prev.totalCorrect||0) + correctCount,
-      totalSabotagesUsed: (prev.totalSabotagesUsed||0) + (sabotagesUsedThisGame||0),
-      wins: (prev.wins||0) + (won?1:0),
-      bestStreakEver: Math.max(prev.bestStreakEver||0, bestStreakThisGame||0),
-      categoryCounts,
-      lastPlayed: Date.now(),
-    };
-    await ref.set(updated);
-    return { prev, updated };
-  }catch(e){ return null; }
+    const result=await window.ukazCloudflareAPI.statsMe();
+    const stats=result&&result.stats?result.stats:{};
+    return {prev:stats,updated:stats,recorded:false};
+  }catch(error){console.warn("Cloudflare stats:",error.message);return null;}
 }
 async function getHazardsOnce(code, round){
   try{ if(code!==window.ukazCloudflareAPI.roomCode)return []; return await window.ukazCloudflareAPI.room.hazards(); }
   catch(e){ return []; }
 }
 
-let metaListenerRef = null, playersListenerRef = null, reactionsListenerRef = null;
-function listenMeta(code, cb){ metaListenerRef = db.ref(`rooms/${code}/meta`); metaListenerRef.on('value', snap => cb(snap.exists() ? snap.val() : null)); }
-function listenPlayers(code, cb){ playersListenerRef = db.ref(`rooms/${code}/players`); playersListenerRef.on('value', snap => { const val = snap.val() || {}; cb(Object.values(val)); }); }
-function listenReactions(code, cb){
-  const startTime = Date.now();
-  reactionsListenerRef = db.ref(`rooms/${code}/reactions`);
-  reactionsListenerRef.on('child_added', snap=>{
-    const val = snap.val();
-    if(val && val.at >= startTime) cb(val);
-  });
+let metaListenerRef=null, playersListenerRef=null, reactionsListenerRef=null;
+let roomWatchStop=null, roomWatchCode=null;
+let onClassicMeta=null, onClassicPlayers=null, onClassicReaction=null;
+let reactionStartedAt=0, seenReactionKeys=new Set();
+function ensureRoomWatch(code){
+  if(roomWatchCode===code&&roomWatchStop)return;
+  if(roomWatchStop){roomWatchStop();roomWatchStop=null;}
+  roomWatchCode=code;seenReactionKeys=new Set();
+  roomWatchStop=window.ukazCloudflareAPI.room.watch((state,error)=>{
+    if(error){console.warn("Cloudflare room sync:",error.message);return;}
+    if(!state)return;
+    if(onClassicMeta&&state.classicMeta)onClassicMeta(state.classicMeta);
+    const players=(state.players||[]).filter(p=>p.connected!==false).map(p=>({
+      ...p,...(p.classicData||{}),id:p.id,name:p.classicData?.name||p.name,
+      score:p.classicData?.score??p.score
+    }));
+    if(onClassicPlayers)onClassicPlayers(players);
+    if(onClassicReaction){
+      for(const item of state.reactions||[]){
+        const key=[item.at,item.fromId,item.emoji].join(":");
+        if(!seenReactionKeys.has(key)){
+          seenReactionKeys.add(key);
+          if(item.at>=reactionStartedAt)onClassicReaction(item);
+        }
+      }
+      if(seenReactionKeys.size>250)seenReactionKeys=new Set([...seenReactionKeys].slice(-150));
+    }
+  },{interval:850,code});
 }
+function listenMeta(code,cb){onClassicMeta=cb;ensureRoomWatch(code);}
+function listenPlayers(code,cb){onClassicPlayers=cb;ensureRoomWatch(code);}
+function listenReactions(code,cb){onClassicReaction=cb;reactionStartedAt=Date.now();ensureRoomWatch(code);}
 function stopListeners(){
-  if(metaListenerRef){ metaListenerRef.off(); metaListenerRef=null; }
-  if(playersListenerRef){ playersListenerRef.off(); playersListenerRef=null; }
-  if(reactionsListenerRef){ reactionsListenerRef.off(); reactionsListenerRef=null; }
+  if(roomWatchStop){roomWatchStop();roomWatchStop=null;}
+  roomWatchCode=null;onClassicMeta=null;onClassicPlayers=null;onClassicReaction=null;
+  metaListenerRef=null;playersListenerRef=null;reactionsListenerRef=null;seenReactionKeys.clear();
 }
 
 function genCode(){ const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<4;i++) s+=chars[Math.floor(Math.random()*chars.length)]; return s; }
