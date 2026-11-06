@@ -82,8 +82,12 @@
       }
     },
     room:{
-      async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state");},
-      async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra}});},
+      async preview(code){if(!code)throw new Error("Chybí kód místnosti.");return request("/api/rooms/"+encodeURIComponent(code)+"/preview",{token:null});},
+      async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state",{token:tokenFor(code)});},
+      async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra},token:tokenFor(code)});},
+      async classicMeta(code=roomCode){const state=await api.room.state(code);return state.classicMeta||null;},
+      async setClassicMeta(meta,code=roomCode){return api.room.action("classic-meta",{meta},code);},
+      async updateClassicPlayer(data,code=roomCode){return api.room.action("classic-player",{data},code);},
       async start(mode,settings={},category){return api.room.action("start",{mode,settings,category});},
       async answer(answerIndex){return api.room.action("answer",{answerIndex});},
       async next(category){return api.room.action("next",category?{category}:{});},
