@@ -55,7 +55,7 @@ test("completed-game persistence binds the completion ledger ID at the correct S
 
   const stats = batched.find(x => x.sql.includes("INSERT INTO player_stats"));
   assert.ok(stats, "aggregate stats statement should be included");
-  assert.match(stats.sql, /game_id=\?11 AND applied_at IS NULL/);
+  assert.match(stats.sql, /game_id=\?12 AND applied_at IS NULL/);
   assert.equal(stats.args.length, 12);
   assert.equal(stats.args[6], 2);
   assert.equal(stats.args[11], result.gameId);
