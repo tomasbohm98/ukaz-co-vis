@@ -17,6 +17,7 @@ function normalizePlayers(players, totalRounds = 0) {
       id: p.id,
       score: Number.isFinite(Number(p.score)) ? Math.trunc(Number(p.score)) : 0,
       correctAnswers: Math.max(0, Math.trunc(Number(p.correctCount) || 0)),
+      sabotagesUsed: Math.max(0, Math.trunc(Number(p.sabotagesUsed) || 0)),
       roundsPlayed: Math.max(0, Math.trunc(Number(p.roundsPlayed) || Number(totalRounds) || 0)),
       mapPoints: Math.max(0, Math.trunc(Number(p.mapPointsThisGame) || 0)),
       mapHits: Math.max(0, Math.trunc(Number(p.mapHitsThisGame) || 0)),
@@ -94,9 +95,9 @@ export async function persistCompletedGame(db, room) {
   // is inserted with a pending marker in migration 0003's extended schema.
   for (const p of players) {
     statements.push(db.prepare(`INSERT INTO player_stats
-      (player_id,games_played,games_won,total_points,best_score,current_streak,best_streak,total_correct,total_rounds)
-      SELECT ?1,1,?2,?3,?4,?5,?5,?6,?7
-      WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?11 AND applied_at IS NULL)
+      (player_id,games_played,games_won,total_points,best_score,current_streak,best_streak,total_correct,total_sabotages_used,total_rounds)
+      SELECT ?1,1,?2,?3,?4,?5,?5,?6,?7,?8
+      WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?12 AND applied_at IS NULL)
       ON CONFLICT(player_id) DO UPDATE SET
         games_played=games_played+1,
         games_won=games_won+excluded.games_won,
@@ -105,15 +106,17 @@ export async function persistCompletedGame(db, room) {
         current_streak=CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END,
         best_streak=MAX(best_streak,CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END),
         total_correct=total_correct+excluded.total_correct,
+        total_sabotages_used=total_sabotages_used+excluded.total_sabotages_used,
         total_rounds=total_rounds+excluded.total_rounds,
-        map_games_played=map_games_played+CASE WHEN ?8=1 AND excluded.total_rounds>0 THEN 1 ELSE 0 END,
-        map_best_points=MAX(map_best_points,?9),
-        map_best_hits=MAX(map_best_hits,?10),
-        map_total_hits=map_total_hits+?10,
-        map_total_points=map_total_points+?9,
+        map_games_played=map_games_played+CASE WHEN ?9=1 AND excluded.total_rounds>0 THEN 1 ELSE 0 END,
+        map_best_points=MAX(map_best_points,?10),
+        map_best_hits=MAX(map_best_hits,?11),
+        map_total_hits=map_total_hits+?11,
+        map_total_points=map_total_points+?10,
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
       .bind(p.id, winnerIds.has(p.id) ? 1 : 0, p.score, p.score,
-        winnerIds.has(p.id) ? 1 : 0, p.correctAnswers, p.roundsPlayed, mode === "blind_map" ? 1 : 0, p.mapPoints, p.mapHits, gameId));
+        winnerIds.has(p.id) ? 1 : 0, p.correctAnswers, p.sabotagesUsed, p.roundsPlayed,
+        mode === "blind_map" ? 1 : 0, p.mapPoints, p.mapHits, gameId));
   }
 
   statements.push(db.prepare(`UPDATE game_completion_events
