@@ -1,28 +1,26 @@
-# Firebase → finální Cloudflare databáze
+# Historická data: Firebase → Cloudflare D1
 
-> **Tento dokument nahrazuje původní postup přes Legacy DB.** Nepoužívej starý postup s endpointem `/db/` a nepouštěj původní importer do Legacy Durable Object. Cílovým úložištěm je D1 podle `docs/FINAL-DATABASE-ARCHITECTURE.md`.
+Tento dokument se týká pouze jednorázového převodu historických dat. Firebase není součástí cílového běhu hry.
 
-## Cíl
+## Cílová architektura
 
-- Trvalá data: Cloudflare D1, schéma `worker/migrations/0001_initial.sql`.
-- Aktivní herní místnosti: GameRoom Durable Objects.
+- Trvalá data: Cloudflare D1.
+- Aktivní místnosti: GameRoom Durable Objects.
 - Pravidla a skóre: Cloudflare Game Worker.
-- Firebase zůstává pouze zdrojem historických dat do dokončení přímého importu.
+- Frontend: explicitní doménové API, bez Firebase SDK a bez kompatibilního `db.ref()` klienta.
 
-## Aktuální stav
+## Stav
 
-- [x] Finální relační schéma D1 připraveno.
-- [x] Staging Worker má deklarovanou vazbu `DB`.
-- [ ] V Cloudflare vytvořit D1 databázi `ukaz-co-vis-staging` a vložit skutečné database ID do `worker/wrangler.staging.toml`.
-- [ ] Aplikovat migraci SQL na staging D1.
-- [ ] Převést Worker na D1 repository operace pro profily, statistiky, výsledky, rivality a vlastní otázky.
-- [ ] Zavést idempotentní uložení výsledku a připsání statistik po dokončení hry.
-- [ ] Připravit přímý Firebase → D1 importér včetně mapování skutečné struktury zdrojových dat.
-- [ ] Exportovat vlastní otázky z každého prohlížeče, kde jsou uloženy v localStorage, a importovat je do D1.
-- [ ] Přepojit frontend na herní API a odstranit závislost na Firebase bridge.
-- [ ] Ověřit všechny herní režimy, více zařízení, restart Workeru a opakované požadavky.
-- [ ] Provést poslední synchronizaci a teprve poté samostatně schválit odpojení Firebase.
+- [x] Firebase SDK a konfigurace odstraněny z aktivního HTML.
+- [x] Starý importer do dočasné kompatibilní databáze deaktivován; originál archivován v `backups/legacy/`.
+- [ ] Frontend kompletně převeden z `db.ref()` na herní API.
+- [ ] D1 schéma a moduly pro profily, výsledky, statistiky a vlastní otázky sjednoceny a ověřeny.
+- [ ] Připraven přímý Firebase → D1 importer s přesným mapováním zdrojových dat.
+- [ ] Proveden dry-run a kontrola počtů, typů, duplicit a chybových záznamů.
+- [ ] Historická data importována do staging D1 a ověřena.
+- [ ] Dokončena integrační zkouška celé hry.
+- [ ] Po samostatném schválení provedena poslední synchronizace a produkční cutover.
 
 ## Bezpečnost
 
-Žádný import ani změna produkce se tímto dokumentem nespouští. Zdrojová Firebase se nemaže a její pravidla se nemění. Produkční přepnutí se provede až po ověřeném staging testu a výslovném schválení.
+Zdrojová Firebase se během vývoje nemaže ani neupravuje. Žádný import ani produkční změna se nespouští automaticky. Starý importer, který zapisoval do dočasné kompatibilní databáze, je deaktivovaný a nesmí se používat.
