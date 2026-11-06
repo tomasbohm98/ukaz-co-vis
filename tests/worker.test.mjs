@@ -30,6 +30,13 @@ function state(overrides={}) {
   };
 }
 
+test("identity issuance limiter enforces its tighter per-key threshold", async () => {
+  const {room}=makeRoom();
+  assert.equal(await room.limited("identity",2),false);
+  assert.equal(await room.limited("identity",2),false);
+  assert.equal(await room.limited("identity",2),true);
+});
+
 test("host token resolves to host player's UUID and retains host permissions", async () => {
   const {room}=makeRoom(), token="a".repeat(64), hash=await room.hash(token);
   const r=state(); r.hostHash=hash;
