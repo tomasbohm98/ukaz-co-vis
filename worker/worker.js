@@ -2,8 +2,9 @@
  * API v1.1.0 | Workers + Durable Objects
  *
  * Cloudflare is the target and sole backend for the finished game.
- * The legacy frontend is not yet fully migrated: its remaining db.ref call
- * sites must be replaced with explicit room commands and profile/content APIs.
+ * The recovered frontend still uses a temporary database-compatibility client.
+ * Migrate every remaining caller to explicit room/profile/content APIs before
+ * removing that bridge and its isolated legacy Worker.
  * Do not restore or introduce Firebase SDKs, Firebase configuration, or a
  * generic Firebase-compatible key/value database as a permanent solution.
  */
