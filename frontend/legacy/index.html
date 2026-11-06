@@ -4431,197 +4431,62 @@ const DRAW_PROMPTS = [
   'Pražský orloj','Petřínská rozhledna','Česká vlajka','koruna','tramvaj','hokej','pivo','knedlíky','houbaření',
   'Kostel','hrad','zámek','vlak','most','kolo','pes','kočka','slunce','duha','srdce','dům','strom','ryba','letadlo'
 ];
-let drawCode=null, drawId=genId(), drawName='', drawIsHost=false, drawMeta=null, drawPlayers={}, drawStrokesCache={}, drawGuessesCache={};
-let drawMetaRef=null, drawPlayersRef=null, drawStrokesRef=null, drawGuessesRef=null, drawTimerHandle=null;
+let drawCode=null, drawId=genId(), drawName='', drawIsHost=false, drawMeta=null, drawPlayers={}, drawStrokesCache=[], drawGuessesCache=[];
+let drawStopWatch=null, drawTimerHandle=null;
 let drawCurrentColor='#111111', drawCurrentWidth=6, drawActiveStroke=null, drawLastPaintRect=null;
-const drawRoot=()=>`rooms/${drawCode}/drawGame`;
-function detachDrawingListeners(){
-  if(drawMetaRef){drawMetaRef.off();drawMetaRef=null;}
-  if(drawPlayersRef){drawPlayersRef.off();drawPlayersRef=null;}
-  if(drawStrokesRef){drawStrokesRef.off();drawStrokesRef=null;}
-  if(drawGuessesRef){drawGuessesRef.off();drawGuessesRef=null;}
-  if(drawTimerHandle){clearInterval(drawTimerHandle);drawTimerHandle=null;}
-}
-function resetDrawingSession(){detachDrawingListeners();drawCode=null;drawMeta=null;drawPlayers={};drawStrokesCache={};drawGuessesCache={};drawIsHost=false;drawActiveStroke=null;}
+function detachDrawingListeners(){if(drawStopWatch){drawStopWatch();drawStopWatch=null;}if(drawTimerHandle){clearInterval(drawTimerHandle);drawTimerHandle=null;} }
+function resetDrawingSession(){detachDrawingListeners();if(window.ukazCloudflareAPI)window.ukazCloudflareAPI.clearRoom();drawCode=null;drawMeta=null;drawPlayers={};drawStrokesCache=[];drawGuessesCache=[];drawIsHost=false;drawActiveStroke=null;}
 function drawNormalize(value){return String(value||'').toLocaleLowerCase('cs-CZ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
 function drawEscape(value){return String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
-function drawSortedPlayers(){return Object.entries(drawPlayers||{}).map(([id,p])=>({...p,id})).sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0));}
+function drawSortedPlayers(){return Object.values(drawPlayers||{}).sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0));}
 function drawScoreFor(id){return Number((drawMeta&&drawMeta.scores&&drawMeta.scores[id])||0);}
 function drawSetStatus(id,msg){const node=el(id);if(node)node.textContent=msg;}
-function drawRenderPlayers(){
-  const players=drawSortedPlayers();
-  const html=players.map(p=>`<span class="draw-player-chip">${drawEscape(p.name||'Hráč')}${p.id===drawMeta?.hostId?' 👑':''}</span>`).join('');
-  el('draw-lobby-players').innerHTML=html;
-  drawSetStatus('draw-lobby-status',`${players.length} ${players.length===1?'hráč':'hráčů'} v místnosti. ${drawIsHost?'Až budou všichni připraveni, spusť hru.':'Čekej na hostitele.'}`);
-  el('draw-start-btn').style.display=drawIsHost?'inline-flex':'none';
-  drawRenderScores();
+function drawApplyState(state){
+  if(!state)return;
+  const previous=drawMeta?.phase;
+  drawMeta={phase:state.phase==='lobby'?'lobby':state.phase==='end'?'end':state.phase==='reveal'||state.phase==='timeout'?'reveal':'drawing',round:state.round||0,drawerId:state.drawerId,hostId:state.viewer?.role==='host'?drawId:null,prompt:state.privatePrompt||state.revealedAnswer||null,endsAt:state.endsAt,scores:state.scores||{},winnerId:state.winnerId,winnerName:state.winnerName,answer:state.revealedAnswer||null};
+  drawPlayers=Object.fromEntries((state.players||[]).map(p=>[p.id,p]));
+  drawStrokesCache=Array.isArray(state.strokes)?state.strokes:[];
+  drawGuessesCache=Array.isArray(state.guesses)?state.guesses:[];
+  drawShowRoom();
 }
-function drawRenderScores(){
-  const players=drawSortedPlayers().sort((a,b)=>drawScoreFor(b.id)-drawScoreFor(a.id));
-  const html=players.map((p,i)=>`<div class="draw-score-row"><span>${i+1}. ${drawEscape(p.name||'Hráč')}</span><strong>${drawScoreFor(p.id)} b.</strong></div>`).join('')||'<div class="draw-status">Zatím žádní hráči.</div>';
-  if(el('draw-game-scores'))el('draw-game-scores').innerHTML=html;
-  if(el('draw-final-scores'))el('draw-final-scores').innerHTML=html;
-}
+function drawRenderPlayers(){const players=drawSortedPlayers();el('draw-lobby-players').innerHTML=players.map(p=>'<span class="draw-player-chip">'+drawEscape(p.name||'Hráč')+(p.id===drawMeta?.hostId?' 👑':'')+'</span>').join('');drawSetStatus('draw-lobby-status',players.length+' hráčů v místnosti. '+(drawIsHost?'Až budou všichni připraveni, spusť hru.':'Čekej na hostitele.'));el('draw-start-btn').style.display=drawIsHost?'inline-flex':'none';drawRenderScores();}
+function drawRenderScores(){const players=drawSortedPlayers().sort((a,b)=>drawScoreFor(b.id)-drawScoreFor(a.id));const html=players.map((p,i)=>'<div class="draw-score-row"><span>'+(i+1)+'. '+drawEscape(p.name||'Hráč')+'</span><strong>'+drawScoreFor(p.id)+' b.</strong></div>').join('')||'<div class="draw-status">Zatím žádní hráči.</div>';if(el('draw-game-scores'))el('draw-game-scores').innerHTML=html;if(el('draw-final-scores'))el('draw-final-scores').innerHTML=html;}
 function drawShowRoom(){
-  if(!drawMeta)return;
-  if(drawMeta.phase==='lobby'){
-    el('draw-lobby-code').textContent=drawCode||'----';
-    showScreen('draw-lobby-screen');drawRenderPlayers();return;
-  }
-  if(drawMeta.phase==='end'){
-    drawRenderScores();showScreen('draw-end-screen');return;
-  }
-  showScreen('draw-game-screen');
-  const isDrawer=drawMeta.drawerId===drawId;
-  const isDrawing=drawMeta.phase==='drawing';
-  el('draw-round-label').textContent=`Kolo ${drawMeta.round||1} / 8`;
-  el('draw-role-label').textContent=isDrawer?'✏️ TY KRESLÍŠ':`🎯 Kreslí ${drawPlayers[drawMeta.drawerId]?.name||'hráč'}`;
-  el('draw-secret-prompt').style.display=(isDrawer&&isDrawing)?'block':'none';
-  el('draw-secret-prompt').textContent=isDrawer?(drawMeta.prompt||'Tajné zadání'):'';
-  el('draw-toolbar').style.display=(isDrawer&&isDrawing)?'flex':'none';
-  el('draw-guess-area').style.display=(!isDrawer&&isDrawing)?'block':'none';
-  el('draw-host-end-btn').style.display=(drawIsHost&&isDrawing)?'inline-flex':'none';
-  el('draw-next-btn').style.display=(drawIsHost&&drawMeta.phase==='reveal')?'inline-flex':'none';
-  el('draw-instruction').textContent=isDrawing?(isDrawer?'Kresli zadání, ale nepiš žádná písmena ani čísla.':'Napiš svůj tip. Správná odpověď přináší 100 bodů.'):'Kolo skončilo.';
-  if(drawMeta.phase==='reveal'){
-    const winner=drawMeta.winnerId?drawPlayers[drawMeta.winnerId]?.name:'nikdo';
-    el('draw-result-message').textContent=drawMeta.winnerId?`✅ ${winner} uhodl/a správně! Odpověď: ${drawMeta.prompt}`:`⏱️ Čas vypršel. Odpověď: ${drawMeta.prompt}`;
-  }else el('draw-result-message').textContent='';
-  el('draw-guess-feedback').textContent='';
-  drawRenderGuesses();drawRenderScores();drawResizeCanvas();drawRedrawCanvas();drawStartTimer();
+ if(!drawMeta)return;
+ if(drawMeta.phase==='lobby'){el('draw-lobby-code').textContent=drawCode||'------';showScreen('draw-lobby-screen');drawRenderPlayers();return;}
+ if(drawMeta.phase==='end'){drawRenderScores();showScreen('draw-end-screen');return;}
+ showScreen('draw-game-screen');const isDrawer=drawMeta.drawerId===drawId,isDrawing=drawMeta.phase==='drawing';
+ el('draw-round-label').textContent='Kolo '+(drawMeta.round||1)+' / 8';
+ el('draw-role-label').textContent=isDrawer?'✏️ TY KRESLÍŠ':'🎯 Kreslí '+(drawPlayers[drawMeta.drawerId]?.name||'hráč');
+ el('draw-secret-prompt').style.display=(isDrawer&&isDrawing)?'block':'none';el('draw-secret-prompt').textContent=isDrawer?(drawMeta.prompt||'Tajné zadání'):'';
+ el('draw-toolbar').style.display=(isDrawer&&isDrawing)?'flex':'none';el('draw-guess-area').style.display=(!isDrawer&&isDrawing)?'block':'none';
+ el('draw-host-end-btn').style.display=(drawIsHost&&isDrawing)?'inline-flex':'none';el('draw-next-btn').style.display=(drawIsHost&&drawMeta.phase==='reveal')?'inline-flex':'none';
+ el('draw-instruction').textContent=isDrawing?(isDrawer?'Kresli zadání, ale nepiš žádná písmena ani čísla.':'Napiš svůj tip. Správná odpověď přináší 100 bodů.'):'Kolo skončilo.';
+ if(drawMeta.phase==='reveal'){const answer=drawMeta.answer||drawMeta.prompt||'—';el('draw-result-message').textContent=drawMeta.winnerId?'✅ '+(drawMeta.winnerName||drawPlayers[drawMeta.winnerId]?.name||'Hráč')+' uhodl/a správně! Odpověď: '+answer:'⏱️ Čas vypršel. Odpověď: '+answer;}else el('draw-result-message').textContent='';
+ el('draw-guess-feedback').textContent='';drawRenderGuesses();drawRenderScores();drawResizeCanvas();drawRedrawCanvas();drawStartTimer();
 }
-function drawRenderGuesses(){
-  const lines=Object.values(drawGuessesCache||{}).sort((a,b)=>(a.at||0)-(b.at||0)).slice(-20);
-  el('draw-guesses').innerHTML=lines.map(g=>`<div class="draw-guess-line"><strong>${drawEscape(g.name||'Hráč')}:</strong> ${drawEscape(g.text||'')}</div>`).join('');
-  el('draw-guesses').scrollTop=el('draw-guesses').scrollHeight;
-}
-function drawStartTimer(){
-  if(drawTimerHandle){clearInterval(drawTimerHandle);drawTimerHandle=null;}
-  const tick=()=>{
-    if(!drawMeta||drawMeta.phase!=='drawing'){el('draw-clock').textContent=drawMeta?.phase==='reveal'?'KONEC':'60 s';return;}
-    const left=Math.max(0,Math.ceil(((drawMeta.endsAt||Date.now())-Date.now())/1000));
-    el('draw-clock').textContent=`${left} s`;
-    if(left<=0&&drawIsHost){
-      db.ref(`${drawRoot()}/meta`).transaction(m=>{if(m&&m.phase==='drawing'&&m.round===drawMeta.round){m.phase='reveal';m.winnerId=null;m.endedAt=Date.now();}return m;});
-    }
-  };
-  tick();drawTimerHandle=setInterval(tick,500);
-}
-function drawResizeCanvas(){
-  const canvas=el('draw-canvas');if(!canvas)return;
-  const rect=canvas.getBoundingClientRect();if(rect.width<2||rect.height<2)return;
-  const dpr=window.devicePixelRatio||1;const w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
-  drawLastPaintRect={width:rect.width,height:rect.height};
-}
-function drawStroke(ctx,stroke,w,h){
-  if(!stroke||!Array.isArray(stroke.points)||stroke.points.length<1)return;
-  ctx.save();ctx.strokeStyle=stroke.color||'#111111';ctx.lineWidth=Number(stroke.width)||6;ctx.lineCap='round';ctx.lineJoin='round';
-  const pts=stroke.points;
-  if(pts.length===1){ctx.beginPath();ctx.fillStyle=ctx.strokeStyle;ctx.arc(pts[0].x*w,pts[0].y*h,(Number(stroke.width)||6)/2,0,Math.PI*2);ctx.fill();}
-  else{ctx.beginPath();ctx.moveTo(pts[0].x*w,pts[0].y*h);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*w,pts[i].y*h);ctx.stroke();}
-  ctx.restore();
-}
-function drawRedrawCanvas(){
-  const canvas=el('draw-canvas');if(!canvas)return;drawResizeCanvas();const ctx=canvas.getContext('2d');const rect=canvas.getBoundingClientRect();
-  ctx.clearRect(0,0,rect.width,rect.height);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,rect.width,rect.height);
-  Object.values(drawStrokesCache||{}).sort((a,b)=>(a.at||0)-(b.at||0)).forEach(st=>drawStroke(ctx,st,rect.width,rect.height));
-}
+function drawRenderGuesses(){const lines=(drawGuessesCache||[]).slice(-20);el('draw-guesses').innerHTML=lines.map(g=>'<div class="draw-guess-line"><strong>'+drawEscape(g.name||drawPlayers[g.playerId]?.name||'Hráč')+':</strong> '+drawEscape(g.text||'')+'</div>').join('');el('draw-guesses').scrollTop=el('draw-guesses').scrollHeight;}
+function drawStartTimer(){if(drawTimerHandle){clearInterval(drawTimerHandle);drawTimerHandle=null;}const tick=()=>{if(!drawMeta||drawMeta.phase!=='drawing'){el('draw-clock').textContent=drawMeta?.phase==='reveal'?'KONEC':'60 s';return;}const left=Math.max(0,Math.ceil(((drawMeta.endsAt||Date.now())-Date.now())/1000));el('draw-clock').textContent=left+' s';};tick();drawTimerHandle=setInterval(tick,500);}
+function drawResizeCanvas(){const canvas=el('draw-canvas');if(!canvas)return;const rect=canvas.getBoundingClientRect();if(rect.width<2||rect.height<2)return;const dpr=window.devicePixelRatio||1,w=Math.round(rect.width*dpr),h=Math.round(rect.height*dpr);if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';drawLastPaintRect={width:rect.width,height:rect.height};}
+function drawStroke(ctx,stroke,w,h){if(!stroke||!Array.isArray(stroke.points)||!stroke.points.length)return;ctx.save();ctx.strokeStyle=stroke.color||'#111111';ctx.lineWidth=Number(stroke.width)||6;ctx.lineCap='round';ctx.lineJoin='round';const pts=stroke.points;if(pts.length===1){ctx.beginPath();ctx.fillStyle=ctx.strokeStyle;ctx.arc(pts[0].x*w,pts[0].y*h,(Number(stroke.width)||6)/2,0,Math.PI*2);ctx.fill();}else{ctx.beginPath();ctx.moveTo(pts[0].x*w,pts[0].y*h);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*w,pts[i].y*h);ctx.stroke();}ctx.restore();}
+function drawRedrawCanvas(){const canvas=el('draw-canvas');if(!canvas)return;drawResizeCanvas();const ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect();ctx.clearRect(0,0,rect.width,rect.height);ctx.fillStyle='#fff';ctx.fillRect(0,0,rect.width,rect.height);(drawStrokesCache||[]).forEach(st=>drawStroke(ctx,st,rect.width,rect.height));}
 function drawCanvasPoint(ev){const rect=el('draw-canvas').getBoundingClientRect();return{x:Math.max(0,Math.min(1,(ev.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(ev.clientY-rect.top)/rect.height))};}
 function drawCanvasCanDraw(){return !!(drawMeta&&drawMeta.phase==='drawing'&&drawMeta.drawerId===drawId);}
 const drawCanvas=el('draw-canvas');
-drawCanvas.addEventListener('pointerdown',ev=>{
-  if(!drawCanvasCanDraw())return;ev.preventDefault();drawCanvas.setPointerCapture(ev.pointerId);
-  const pt=drawCanvasPoint(ev);drawActiveStroke={color:drawCurrentColor,width:drawCurrentWidth,points:[pt],at:Date.now()};
-  const rect=drawCanvas.getBoundingClientRect();drawStroke(drawCanvas.getContext('2d'),drawActiveStroke,rect.width,rect.height);
-});
-drawCanvas.addEventListener('pointermove',ev=>{
-  if(!drawActiveStroke||!drawCanvasCanDraw())return;ev.preventDefault();const pt=drawCanvasPoint(ev);const pts=drawActiveStroke.points;pts.push(pt);
-  const rect=drawCanvas.getBoundingClientRect(),ctx=drawCanvas.getContext('2d');ctx.strokeStyle=drawActiveStroke.color;ctx.lineWidth=drawActiveStroke.width;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(pts[pts.length-2].x*rect.width,pts[pts.length-2].y*rect.height);ctx.lineTo(pt.x*rect.width,pt.y*rect.height);ctx.stroke();
-});
-async function drawFinishStroke(){if(!drawActiveStroke)return;const stroke=drawActiveStroke;drawActiveStroke=null;if(!drawCanvasCanDraw()||!drawCode)return;try{await db.ref(`${drawRoot()}/strokes`).push(stroke);}catch(e){drawSetStatus('draw-result-message','Tah se nepodařilo synchronizovat. Zkontroluj připojení.');}}
-drawCanvas.addEventListener('pointerup',drawFinishStroke);drawCanvas.addEventListener('pointercancel',drawFinishStroke);
-window.addEventListener('resize',drawRedrawCanvas);
+drawCanvas.addEventListener('pointerdown',ev=>{if(!drawCanvasCanDraw())return;ev.preventDefault();drawCanvas.setPointerCapture(ev.pointerId);const pt=drawCanvasPoint(ev);drawActiveStroke={color:drawCurrentColor,width:drawCurrentWidth,points:[pt]};const rect=drawCanvas.getBoundingClientRect();drawStroke(drawCanvas.getContext('2d'),drawActiveStroke,rect.width,rect.height);});
+drawCanvas.addEventListener('pointermove',ev=>{if(!drawActiveStroke||!drawCanvasCanDraw())return;ev.preventDefault();const pt=drawCanvasPoint(ev),pts=drawActiveStroke.points;pts.push(pt);const rect=drawCanvas.getBoundingClientRect(),ctx=drawCanvas.getContext('2d');ctx.strokeStyle=drawActiveStroke.color;ctx.lineWidth=drawActiveStroke.width;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(pts[pts.length-2].x*rect.width,pts[pts.length-2].y*rect.height);ctx.lineTo(pt.x*rect.width,pt.y*rect.height);ctx.stroke();});
+async function drawFinishStroke(){if(!drawActiveStroke)return;const stroke=drawActiveStroke;drawActiveStroke=null;if(!drawCanvasCanDraw()||!drawCode)return;try{await window.ukazCloudflareAPI.room.addStroke(stroke);}catch(e){drawSetStatus('draw-result-message','Tah se nepodařilo synchronizovat. Zkontroluj připojení.');}}
+drawCanvas.addEventListener('pointerup',drawFinishStroke);drawCanvas.addEventListener('pointercancel',drawFinishStroke);window.addEventListener('resize',drawRedrawCanvas);
 document.querySelectorAll('.draw-color').forEach(btn=>btn.addEventListener('click',()=>{drawCurrentColor=btn.dataset.color;drawCurrentWidth=6;document.querySelectorAll('.draw-color').forEach(b=>b.classList.toggle('selected',b===btn));el('draw-eraser-btn').classList.remove('selected');}));
 el('draw-eraser-btn').addEventListener('click',()=>{drawCurrentColor='#ffffff';drawCurrentWidth=22;document.querySelectorAll('.draw-color').forEach(b=>b.classList.remove('selected'));el('draw-eraser-btn').classList.add('selected');});
-el('draw-clear-btn').addEventListener('click',async()=>{if(!drawCanvasCanDraw()||!drawCode)return;try{await db.ref(`${drawRoot()}/strokes`).remove();}catch(e){drawSetStatus('draw-result-message','Plátno se nepodařilo smazat.');}});
-
-function drawAttachListeners(){
-  detachDrawingListeners();
-  drawMetaRef=db.ref(`${drawRoot()}/meta`);drawPlayersRef=db.ref(`${drawRoot()}/players`);drawStrokesRef=db.ref(`${drawRoot()}/strokes`);drawGuessesRef=db.ref(`${drawRoot()}/guesses`);
-  drawMetaRef.on('value',snap=>{drawMeta=snap.val();if(!drawMeta)return;drawShowRoom();});
-  drawPlayersRef.on('value',snap=>{drawPlayers=snap.val()||{};drawRenderPlayers();drawRenderScores();if(drawMeta)drawShowRoom();});
-  drawStrokesRef.on('value',snap=>{drawStrokesCache=snap.val()||{};drawRedrawCanvas();});
-  drawGuessesRef.on('value',snap=>{drawGuessesCache=snap.val()||{};drawRenderGuesses();});
-}
-async function drawCreateRoom(){
-  if(!cloudflareReady){drawSetStatus('draw-setup-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}
-  const name=el('draw-name-input').value.trim();if(!name){drawSetStatus('draw-setup-error','Nejdřív zadej své jméno.');return;}
-  const btn=el('draw-create-btn');btn.disabled=true;drawSetStatus('draw-setup-error','Vytvářím místnost…');
-  try{
-    resetDrawingSession();drawName=name;drawId=genId();drawIsHost=true;
-    let code=genCode();for(let i=0;i<10&&(await db.ref(`rooms/${code}/meta`).get()).exists();i++)code=genCode();
-    if((await db.ref(`rooms/${code}/meta`).get()).exists())throw new Error('Nepodařilo se vygenerovat volný kód.');
-    drawCode=code;
-    await db.ref(`rooms/${drawCode}/meta`).set({gameMode:'drawing_online',phase:'lobby',createdAt:Date.now()});
-    await db.ref(`${drawRoot()}/meta`).set({hostId:drawId,hostName:name,phase:'lobby',round:0,maxRounds:8,drawerId:null,prompt:null,endsAt:null,scores:{},usedPrompts:[],createdAt:Date.now()});
-    await db.ref(`${drawRoot()}/players/${drawId}`).set({name,joinedAt:Date.now()});
-    el('draw-lobby-code').textContent=drawCode;drawAttachListeners();
-  }catch(e){drawSetStatus('draw-setup-error','Místnost se nepodařilo vytvořit. Zkontroluj připojení.');resetDrawingSession();}
-  finally{btn.disabled=false;}
-}
-async function drawJoinRoom(){
-  if(!cloudflareReady){drawSetStatus('draw-join-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}
-  const code=el('draw-join-code').value.trim().toUpperCase(),name=el('draw-join-name').value.trim();
-  if(!/^[A-HJ-NP-Z2-9]{4}$/.test(code)){drawSetStatus('draw-join-error','Zadej platný čtyřmístný kód.');return;}
-  if(!name){drawSetStatus('draw-join-error','Nejdřív zadej své jméno.');return;}
-  const btn=el('draw-join-btn');btn.disabled=true;drawSetStatus('draw-join-error','Připojuji…');
-  try{
-    const snap=await db.ref(`rooms/${code}/meta`).get();const meta=snap.val();
-    if(!meta||meta.gameMode!=='drawing_online'){drawSetStatus('draw-join-error','Místnost pro kreslení s tímto kódem neexistuje.');return;}
-    const drawSnap=await db.ref(`rooms/${code}/drawGame/meta`).get();const drawState=drawSnap.val();
-    if(!drawState||drawState.phase!=='lobby'){drawSetStatus('draw-join-error','Tato hra už začala. Požádej hostitele o novou místnost.');return;}
-    resetDrawingSession();drawCode=code;drawName=name;drawId=genId();drawIsHost=false;
-    await db.ref(`${drawRoot()}/players/${drawId}`).set({name,joinedAt:Date.now()});drawAttachListeners();
-  }catch(e){drawSetStatus('draw-join-error','Připojení se nezdařilo. Zkus to znovu.');}
-  finally{btn.disabled=false;}
-}
-async function drawStartRound(){
-  if(!drawIsHost||!drawCode||!drawMeta)return;
-  if((drawMeta.round||0)>=8){await db.ref(`${drawRoot()}/meta`).update({phase:'end'});return;}
-  const players=drawSortedPlayers();if(players.length<2){drawSetStatus('draw-lobby-status','Potřebujete alespoň 2 hráče.');return;}
-  const nextRound=(drawMeta.round||0)+1;const previousDrawer=drawMeta.drawerId;let idx=previousDrawer?players.findIndex(p=>p.id===previousDrawer)+1:0;if(idx>=players.length)idx=0;
-  const drawer=players[idx];let used=Array.isArray(drawMeta.usedPrompts)?drawMeta.usedPrompts:[];let pool=DRAW_PROMPTS.filter(p=>!used.includes(p));if(!pool.length){used=[];pool=[...DRAW_PROMPTS];}
-  const prompt=pool[Math.floor(Math.random()*pool.length)];used=[...used,prompt];
-  try{
-    await db.ref(`${drawRoot()}/strokes`).remove();await db.ref(`${drawRoot()}/guesses`).remove();
-    await db.ref(`${drawRoot()}/meta`).update({phase:'drawing',round:nextRound,drawerId:drawer.id,prompt,endsAt:Date.now()+60000,winnerId:null,winnerName:null,usedPrompts:used,startedAt:Date.now()});
-  }catch(e){drawSetStatus('draw-result-message','Nepodařilo se spustit další kolo.');}
-}
-async function drawSubmitGuess(text){
-  if(!drawCode||!drawMeta||drawMeta.phase!=='drawing'||drawMeta.drawerId===drawId)return;
-  const guess=text.trim();if(!guess)return;
-  try{
-    await db.ref(`${drawRoot()}/guesses`).push({name:drawName,id:drawId,text:guess,at:Date.now()});
-    if(drawNormalize(guess)===drawNormalize(drawMeta.prompt)){
-      await db.ref(`${drawRoot()}/meta`).transaction(m=>{
-        if(!m||m.phase!=='drawing'||m.round!==drawMeta.round)return;
-        m.phase='reveal';m.winnerId=drawId;m.winnerName=drawName;m.endedAt=Date.now();m.scores=m.scores||{};
-        m.scores[drawId]=(Number(m.scores[drawId])||0)+100;
-        if(m.drawerId)m.scores[m.drawerId]=(Number(m.scores[m.drawerId])||0)+50;
-        m.scoredRound=m.round;return m;
-      });
-      el('draw-guess-input').value='';
-    }else{
-      el('draw-guess-feedback').textContent='Zatím ne. Zkus další tip!';el('draw-guess-input').select();
-    }
-  }catch(e){el('draw-guess-feedback').textContent='Tip se nepodařilo odeslat. Zkontroluj připojení.';}
-}
-async function drawEndRound(){
-  if(!drawIsHost||!drawCode)return;
-  await db.ref(`${drawRoot()}/meta`).transaction(m=>{if(m&&m.phase==='drawing'){m.phase='reveal';m.winnerId=null;m.endedAt=Date.now();}return m;});
-}
+el('draw-clear-btn').addEventListener('click',async()=>{if(!drawCanvasCanDraw()||!drawCode)return;try{await window.ukazCloudflareAPI.room.clearStrokes();}catch(e){drawSetStatus('draw-result-message','Plátno se nepodařilo smazat.');}});
+function drawAttachListeners(){detachDrawingListeners();drawStopWatch=window.ukazCloudflareAPI.room.watch((state,error)=>{if(error){drawSetStatus('draw-lobby-status','Spojení se serverem bylo přerušeno.');return;}drawApplyState(state);},{interval:650,code:drawCode});}
+async function drawCreateRoom(){if(!cloudflareReady){drawSetStatus('draw-setup-error','Online režim není dostupný — nepodařilo se připojit k serveru.');return;}const name=el('draw-name-input').value.trim();if(!name){drawSetStatus('draw-setup-error','Nejdřív zadej své jméno.');return;}const btn=el('draw-create-btn');btn.disabled=true;drawSetStatus('draw-setup-error','Vytvářím místnost…');try{resetDrawingSession();drawName=name;const created=await window.ukazCloudflareAPI.createRoom(name);drawCode=created.roomCode;drawId=created.playerId;drawIsHost=true;drawMeta={phase:'lobby',round:0,scores:{}};drawAttachListeners();}catch(e){drawSetStatus('draw-setup-error','Místnost se nepodařilo vytvořit: '+(e.message||'chyba serveru'));resetDrawingSession();}finally{btn.disabled=false;}}
+async function drawJoinRoom(){if(!cloudflareReady){drawSetStatus('draw-join-error','Online režim není dostupný — nepodařilo se připojit k serveru.');return;}const code=el('draw-join-code').value.trim().toUpperCase(),name=el('draw-join-name').value.trim();if(!/^[A-Z0-9]{6}$/.test(code)){drawSetStatus('draw-join-error','Zadej platný šestimístný kód.');return;}if(!name){drawSetStatus('draw-join-error','Nejdřív zadej své jméno.');return;}const btn=el('draw-join-btn');btn.disabled=true;drawSetStatus('draw-join-error','Připojuji…');try{resetDrawingSession();const joined=await window.ukazCloudflareAPI.joinRoom(code,name);drawCode=code;drawId=joined.playerId;drawName=name;drawIsHost=false;drawAttachListeners();}catch(e){drawSetStatus('draw-join-error','Připojení se nezdařilo: '+(e.message||'chyba serveru'));}finally{btn.disabled=false;}}
+async function drawStartRound(){if(!drawIsHost||!drawCode||!drawMeta)return;try{if(drawMeta.phase==='lobby')await window.ukazCloudflareAPI.room.start('drawing',{rounds:8,timeLimit:60});else await window.ukazCloudflareAPI.room.next();}catch(e){drawSetStatus('draw-result-message','Nepodařilo se spustit další kolo: '+(e.message||''));}}
+async function drawSubmitGuess(text){if(!drawCode||!drawMeta||drawMeta.phase!=='drawing'||drawMeta.drawerId===drawId)return;const guess=text.trim();if(!guess)return;try{const result=await window.ukazCloudflareAPI.room.drawingGuess(guess);if(result.result?.correct)el('draw-guess-input').value='';else{el('draw-guess-feedback').textContent='Zatím ne. Zkus další tip!';el('draw-guess-input').select();}}catch(e){el('draw-guess-feedback').textContent='Tip se nepodařilo odeslat. Zkontroluj připojení.';}}
+async function drawEndRound(){if(!drawIsHost||!drawCode)return;try{await window.ukazCloudflareAPI.room.reveal();}catch(e){drawSetStatus('draw-result-message','Kolo se nepodařilo ukončit.');}}
 function drawExitToMenu(){detachDrawingListeners();showScreen('game-modes-screen');}
 el('gm-draw').addEventListener('click',()=>{el('draw-setup-error').textContent='';showScreen('draw-setup-screen');});
 el('draw-create-btn').addEventListener('click',drawCreateRoom);
@@ -4659,29 +4524,27 @@ const ANAGRAM_PROMPTS = [
  {word:'Škoda Favorit',cat:'České výrobky'}, {word:'Baťovy závody',cat:'České dějiny'}, {word:'Kofola',cat:'České výrobky'},
  {word:'Krtkův dort',cat:'České dobroty'}, {word:'Olomoucké tvarůžky',cat:'České dobroty'}, {word:'Větrník',cat:'České dobroty'}
 ];
-let anaCode=null,anaId=genId(),anaName='',anaIsHost=false,anaMeta=null,anaPlayers={},anaGuessesCache={};
-let anaMetaRef=null,anaPlayersRef=null,anaGuessesRef=null,anaTimerHandle=null;
-const anaRoot=()=>`rooms/${anaCode}/anagramGame`;
-function anaDetach(){if(anaMetaRef){anaMetaRef.off();anaMetaRef=null;}if(anaPlayersRef){anaPlayersRef.off();anaPlayersRef=null;}if(anaGuessesRef){anaGuessesRef.off();anaGuessesRef=null;}if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}}
-function anaReset(){anaDetach();anaCode=null;anaMeta=null;anaPlayers={};anaGuessesCache={};anaIsHost=false;}
+let anaCode=null,anaId=genId(),anaName='',anaIsHost=false,anaMeta=null,anaPlayers={},anaGuessesCache=[];
+let anaStopWatch=null,anaTimerHandle=null;
+function anaDetach(){if(anaStopWatch){anaStopWatch();anaStopWatch=null;}if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}}
+function anaReset(){anaDetach();if(window.ukazCloudflareAPI)window.ukazCloudflareAPI.clearRoom();anaCode=null;anaMeta=null;anaPlayers={};anaGuessesCache=[];anaIsHost=false;}
 function anaNormalize(v){return String(v||'').toLocaleLowerCase('cs-CZ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');}
 function anaEscape(v){return String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
-function anaSortedPlayers(){return Object.entries(anaPlayers||{}).map(([id,p])=>({...p,id})).sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0));}
+function anaSortedPlayers(){return Object.values(anaPlayers||{}).sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0));}
 function anaScore(id){return Number((anaMeta&&anaMeta.scores&&anaMeta.scores[id])||0);}
 function anaStatus(id,msg){const n=el(id);if(n)n.textContent=msg;}
-function anaScramble(word){const chars=Array.from(word.toLocaleUpperCase('cs-CZ')).filter(ch=>/[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/u.test(ch));if(chars.length<2)return chars.join('');let result=chars.slice();for(let tries=0;tries<12;tries++){for(let i=result.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[result[i],result[j]]=[result[j],result[i]];}if(result.join('')!==chars.join(''))break;}return result.join('');}
-function anaMakeScramble(word){return word.split(/(\s+)/).map(part=>/^\s+$/.test(part)?part:anaScramble(part)).join(' ');}
-function anaRenderPlayers(){const players=anaSortedPlayers();el('ana-lobby-players').innerHTML=players.map(p=>`<span class="draw-player-chip">${anaEscape(p.name||'Hráč')}${p.id===anaMeta?.hostId?' 👑':''}</span>`).join('');anaStatus('ana-lobby-status',`${players.length} ${players.length===1?'hráč':'hráčů'} v místnosti. ${anaIsHost?'Až budou všichni připraveni, spusť hru.':'Čekej na hostitele.'}`);el('ana-start-btn').style.display=anaIsHost?'inline-flex':'none';anaRenderScores();}
-function anaRenderScores(){const players=anaSortedPlayers().sort((a,b)=>anaScore(b.id)-anaScore(a.id));const html=players.map((p,i)=>`<div class="draw-score-row"><span>${i+1}. ${anaEscape(p.name||'Hráč')}</span><strong>${anaScore(p.id)} b.</strong></div>`).join('')||'<div class="draw-status">Zatím žádní hráči.</div>';if(el('ana-game-scores'))el('ana-game-scores').innerHTML=html;if(el('ana-final-scores'))el('ana-final-scores').innerHTML=html;}
-function anaShowRoom(){if(!anaMeta)return;if(anaMeta.phase==='lobby'){el('ana-lobby-code').textContent=anaCode||'----';showScreen('ana-lobby-screen');anaRenderPlayers();return;}if(anaMeta.phase==='end'){anaRenderScores();showScreen('ana-end-screen');return;}showScreen('ana-game-screen');el('ana-round-label').textContent=`Kolo ${anaMeta.round||1} / 8`;el('ana-category').textContent=anaMeta.category||'Česká zajímavost';el('ana-scrambled').textContent=anaMeta.scrambled||'???';const playing=anaMeta.phase==='playing';el('ana-guess-form').style.display=playing?'flex':'none';el('ana-host-end-btn').style.display=anaIsHost&&playing?'inline-flex':'none';el('ana-next-btn').style.display=anaIsHost&&anaMeta.phase==='reveal'?'inline-flex':'none';el('ana-instruction').textContent=playing?'Rozlušti přesmyčku. První správná odpověď získá 100 bodů.':'Kolo skončilo.';if(anaMeta.phase==='reveal'){el('ana-result-message').textContent=anaMeta.winnerId?`✅ ${anaMeta.winnerName||anaPlayers[anaMeta.winnerId]?.name||'Hráč'} uhodl/a správně! Odpověď: ${anaMeta.answer}`:`⏱️ Čas vypršel. Odpověď: ${anaMeta.answer}`;}else el('ana-result-message').textContent='';el('ana-guess-feedback').textContent='';anaRenderGuesses();anaRenderScores();anaStartTimer();}
-function anaRenderGuesses(){const lines=Object.values(anaGuessesCache||{}).sort((a,b)=>(a.at||0)-(b.at||0)).slice(-20);el('ana-guesses').innerHTML=lines.map(g=>`<div class="draw-guess-line"><strong>${anaEscape(g.name||'Hráč')}:</strong> ${anaEscape(g.text||'')}</div>`).join('');el('ana-guesses').scrollTop=el('ana-guesses').scrollHeight;}
-function anaStartTimer(){if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}const tick=()=>{if(!anaMeta||anaMeta.phase!=='playing'){el('ana-clock').textContent=anaMeta?.phase==='reveal'?'KONEC':'45 s';return;}const left=Math.max(0,Math.ceil(((anaMeta.endsAt||Date.now())-Date.now())/1000));el('ana-clock').textContent=`${left} s`;if(left<=0&&anaIsHost)db.ref(`${anaRoot()}/meta`).transaction(m=>{if(m&&m.phase==='playing'&&m.round===anaMeta.round){m.phase='reveal';m.winnerId=null;m.endedAt=Date.now();}return m;});};tick();anaTimerHandle=setInterval(tick,500);}
-function anaAttach(){anaDetach();anaMetaRef=db.ref(`${anaRoot()}/meta`);anaPlayersRef=db.ref(`${anaRoot()}/players`);anaGuessesRef=db.ref(`${anaRoot()}/guesses`);anaMetaRef.on('value',snap=>{anaMeta=snap.val();if(anaMeta)anaShowRoom();});anaPlayersRef.on('value',snap=>{anaPlayers=snap.val()||{};anaRenderPlayers();if(anaMeta)anaShowRoom();});anaGuessesRef.on('value',snap=>{anaGuessesCache=snap.val()||{};anaRenderGuesses();});}
-async function anaCreateRoom(){if(!cloudflareReady){anaStatus('ana-setup-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}const name=el('ana-name-input').value.trim();if(!name){anaStatus('ana-setup-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-create-btn');btn.disabled=true;anaStatus('ana-setup-error','Vytvářím místnost…');try{anaReset();anaName=name;anaId=genId();anaIsHost=true;let code=genCode();for(let i=0;i<10&&(await db.ref(`rooms/${code}/meta`).get()).exists();i++)code=genCode();if((await db.ref(`rooms/${code}/meta`).get()).exists())throw new Error('Nelze vytvořit kód');anaCode=code;await db.ref(`rooms/${code}/meta`).set({gameMode:'anagram_online',phase:'lobby',createdAt:Date.now()});await db.ref(`${anaRoot()}/meta`).set({hostId:anaId,hostName:name,phase:'lobby',round:0,maxRounds:8,answer:null,scrambled:null,category:null,endsAt:null,scores:{},usedWords:[],createdAt:Date.now()});await db.ref(`${anaRoot()}/players/${anaId}`).set({name,joinedAt:Date.now()});el('ana-lobby-code').textContent=code;anaAttach();}catch(e){anaStatus('ana-setup-error','Místnost se nepodařilo vytvořit. Zkontroluj připojení.');anaReset();}finally{btn.disabled=false;}}
-async function anaJoinRoom(){if(!cloudflareReady){anaStatus('ana-join-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}const code=el('ana-join-code').value.trim().toUpperCase(),name=el('ana-join-name').value.trim();if(!/^[A-HJ-NP-Z2-9]{4}$/.test(code)){anaStatus('ana-join-error','Zadej platný čtyřmístný kód.');return;}if(!name){anaStatus('ana-join-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-join-btn');btn.disabled=true;anaStatus('ana-join-error','Připojuji…');try{const snap=await db.ref(`rooms/${code}/meta`).get(),meta=snap.val();if(!meta||meta.gameMode!=='anagram_online'){anaStatus('ana-join-error','Místnost s přesmyčkami s tímto kódem neexistuje.');return;}const game=(await db.ref(`rooms/${code}/anagramGame/meta`).get()).val();if(!game||game.phase!=='lobby'){anaStatus('ana-join-error','Tato hra už začala. Požádej hostitele o novou místnost.');return;}anaReset();anaCode=code;anaName=name;anaId=genId();anaIsHost=false;await db.ref(`${anaRoot()}/players/${anaId}`).set({name,joinedAt:Date.now()});anaAttach();}catch(e){anaStatus('ana-join-error','Připojení se nezdařilo. Zkus to znovu.');}finally{btn.disabled=false;}}
-async function anaStartRound(){if(!anaIsHost||!anaCode||!anaMeta)return;if((anaMeta.round||0)>=8){await db.ref(`${anaRoot()}/meta`).update({phase:'end'});return;}const used=Array.isArray(anaMeta.usedWords)?anaMeta.usedWords:[];let pool=ANAGRAM_PROMPTS.filter(p=>!used.includes(p.word));if(!pool.length)pool=[...ANAGRAM_PROMPTS];const item=pool[Math.floor(Math.random()*pool.length)];const scrambled=anaMakeScramble(item.word);try{await db.ref(`${anaRoot()}/guesses`).remove();await db.ref(`${anaRoot()}/meta`).update({phase:'playing',round:(anaMeta.round||0)+1,answer:item.word,scrambled,category:item.cat,endsAt:Date.now()+45000,winnerId:null,winnerName:null,usedWords:[...used,item.word],startedAt:Date.now()});}catch(e){anaStatus('ana-result-message','Nepodařilo se spustit další kolo.');}}
-async function anaSubmitGuess(text){if(!anaCode||!anaMeta||anaMeta.phase!=='playing')return;const guess=text.trim();if(!guess)return;try{await db.ref(`${anaRoot()}/guesses`).push({name:anaName,id:anaId,text:guess,at:Date.now()});if(anaNormalize(guess)===anaNormalize(anaMeta.answer)){await db.ref(`${anaRoot()}/meta`).transaction(m=>{if(!m||m.phase!=='playing'||m.round!==anaMeta.round)return;m.phase='reveal';m.winnerId=anaId;m.winnerName=anaName;m.endedAt=Date.now();m.scores=m.scores||{};m.scores[anaId]=(Number(m.scores[anaId])||0)+100;m.scoredRound=m.round;return m;});el('ana-guess-input').value='';}else{el('ana-guess-feedback').textContent='To není ono. Zkus další tip!';el('ana-guess-input').select();}}catch(e){el('ana-guess-feedback').textContent='Tip se nepodařilo odeslat. Zkontroluj připojení.';}}
-async function anaEndRound(){if(!anaIsHost||!anaCode)return;await db.ref(`${anaRoot()}/meta`).transaction(m=>{if(m&&m.phase==='playing'){m.phase='reveal';m.winnerId=null;m.endedAt=Date.now();}return m;});}
+function anaRenderPlayers(){const players=anaSortedPlayers();el('ana-lobby-players').innerHTML=players.map(p=>'<span class="draw-player-chip">'+anaEscape(p.name||'Hráč')+(p.id===anaMeta?.hostId?' 👑':'')+'</span>').join('');anaStatus('ana-lobby-status',players.length+' hráčů v místnosti. '+(anaIsHost?'Až budou všichni připraveni, spusť hru.':'Čekej na hostitele.'));el('ana-start-btn').style.display=anaIsHost?'inline-flex':'none';anaRenderScores();}
+function anaRenderScores(){const players=anaSortedPlayers().sort((a,b)=>anaScore(b.id)-anaScore(a.id));const html=players.map((p,i)=>'<div class="draw-score-row"><span>'+(i+1)+'. '+anaEscape(p.name||'Hráč')+'</span><strong>'+anaScore(p.id)+' b.</strong></div>').join('')||'<div class="draw-status">Zatím žádní hráči.</div>';if(el('ana-game-scores'))el('ana-game-scores').innerHTML=html;if(el('ana-final-scores'))el('ana-final-scores').innerHTML=html;}
+function anaApplyState(state){if(!state)return;anaMeta={phase:state.phase==='lobby'?'lobby':state.phase==='end'?'end':state.phase==='reveal'||state.phase==='timeout'?'reveal':'playing',round:state.round||0,hostId:state.viewer?.role==='host'?anaId:null,scrambled:state.scrambled||'',category:state.category||'',answer:state.revealedAnswer||null,endsAt:state.endsAt,winnerId:state.winnerId,winnerName:state.winnerName,scores:state.scores||{}};anaPlayers=Object.fromEntries((state.players||[]).map(p=>[p.id,p]));anaGuessesCache=Array.isArray(state.guesses)?state.guesses:[];anaShowRoom();}
+function anaShowRoom(){if(!anaMeta)return;if(anaMeta.phase==='lobby'){el('ana-lobby-code').textContent=anaCode||'------';showScreen('ana-lobby-screen');anaRenderPlayers();return;}if(anaMeta.phase==='end'){anaRenderScores();showScreen('ana-end-screen');return;}showScreen('ana-game-screen');el('ana-round-label').textContent='Kolo '+(anaMeta.round||1)+' / 8';el('ana-category').textContent=anaMeta.category||'Česká zajímavost';el('ana-scrambled').textContent=anaMeta.scrambled||'???';const playing=anaMeta.phase==='playing';el('ana-guess-form').style.display=playing?'flex':'none';el('ana-host-end-btn').style.display=anaIsHost&&playing?'inline-flex':'none';el('ana-next-btn').style.display=anaIsHost&&anaMeta.phase==='reveal'?'inline-flex':'none';el('ana-instruction').textContent=playing?'Rozlušti přesmyčku. První správná odpověď získá 100 bodů.':'Kolo skončilo.';if(anaMeta.phase==='reveal')el('ana-result-message').textContent=anaMeta.winnerId?'✅ '+(anaMeta.winnerName||anaPlayers[anaMeta.winnerId]?.name||'Hráč')+' uhodl/a správně! Odpověď: '+(anaMeta.answer||'—'):'⏱️ Čas vypršel. Odpověď: '+(anaMeta.answer||'—');else el('ana-result-message').textContent='';el('ana-guess-feedback').textContent='';anaRenderGuesses();anaRenderScores();anaStartTimer();}
+function anaRenderGuesses(){const lines=(anaGuessesCache||[]).slice(-20);el('ana-guesses').innerHTML=lines.map(g=>'<div class="draw-guess-line"><strong>'+anaEscape(g.name||anaPlayers[g.playerId]?.name||'Hráč')+':</strong> '+anaEscape(g.text||'')+'</div>').join('');el('ana-guesses').scrollTop=el('ana-guesses').scrollHeight;}
+function anaStartTimer(){if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}const tick=()=>{if(!anaMeta||anaMeta.phase!=='playing'){el('ana-clock').textContent=anaMeta?.phase==='reveal'?'KONEC':'45 s';return;}el('ana-clock').textContent=Math.max(0,Math.ceil(((anaMeta.endsAt||Date.now())-Date.now())/1000))+' s';};tick();anaTimerHandle=setInterval(tick,500);}
+function anaAttach(){anaDetach();anaStopWatch=window.ukazCloudflareAPI.room.watch((state,error)=>{if(error){anaStatus('ana-lobby-status','Spojení se serverem bylo přerušeno.');return;}anaApplyState(state);},{interval:650,code:anaCode});}
+async function anaCreateRoom(){if(!cloudflareReady){anaStatus('ana-setup-error','Online režim není dostupný — nepodařilo se připojit k serveru.');return;}const name=el('ana-name-input').value.trim();if(!name){anaStatus('ana-setup-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-create-btn');btn.disabled=true;anaStatus('ana-setup-error','Vytvářím místnost…');try{anaReset();anaName=name;const created=await window.ukazCloudflareAPI.createRoom(name);anaCode=created.roomCode;anaId=created.playerId;anaIsHost=true;anaMeta={phase:'lobby',round:0,scores:{}};anaAttach();}catch(e){anaStatus('ana-setup-error','Místnost se nepodařilo vytvořit: '+(e.message||''));anaReset();}finally{btn.disabled=false;}}
+async function anaJoinRoom(){if(!cloudflareReady){anaStatus('ana-join-error','Online režim není dostupný — nepodařilo se připojit k serveru.');return;}const code=el('ana-join-code').value.trim().toUpperCase(),name=el('ana-join-name').value.trim();if(!/^[A-Z0-9]{6}$/.test(code)){anaStatus('ana-join-error','Zadej platný šestimístný kód.');return;}if(!name){anaStatus('ana-join-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-join-btn');btn.disabled=true;anaStatus('ana-join-error','Připojuji…');try{anaReset();const joined=await window.ukazCloudflareAPI.joinRoom(code,name);anaCode=code;anaId=joined.playerId;anaName=name;anaIsHost=false;anaAttach();}catch(e){anaStatus('ana-join-error','Připojení se nezdařilo: '+(e.message||''));}finally{btn.disabled=false;}}
+async function anaStartRound(){if(!anaIsHost||!anaCode||!anaMeta)return;try{if(anaMeta.phase==='lobby')await window.ukazCloudflareAPI.room.start('anagram',{rounds:8,timeLimit:45});else await window.ukazCloudflareAPI.room.next();}catch(e){anaStatus('ana-result-message','Nepodařilo se spustit další kolo: '+(e.message||''));}}
+async function anaSubmitGuess(text){if(!anaCode||!anaMeta||anaMeta.phase!=='playing')return;const guess=text.trim();if(!guess)return;try{const result=await window.ukazCloudflareAPI.room.anagramGuess(guess);if(result.result?.correct)el('ana-guess-input').value='';else{el('ana-guess-feedback').textContent='To není ono. Zkus další tip!';el('ana-guess-input').select();}}catch(e){el('ana-guess-feedback').textContent='Tip se nepodařilo odeslat. Zkus to znovu.';}}
+async function anaEndRound(){if(!anaIsHost||!anaCode)return;try{await window.ukazCloudflareAPI.room.reveal();}catch(e){anaStatus('ana-result-message','Kolo se nepodařilo ukončit.');}}
 function anaExit(){anaDetach();showScreen('game-modes-screen');}
 el('gm-anagram').addEventListener('click',()=>{anaStatus('ana-setup-error','');showScreen('ana-setup-screen');});
 el('ana-create-btn').addEventListener('click',anaCreateRoom);
