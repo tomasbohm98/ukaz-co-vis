@@ -51,3 +51,14 @@ Tests are intentionally deferred until the integrated migration is ready, per pr
 - The old Firebase-backed data export is required to preserve historical player statistics. No export has been imported.
 
 Do not remove the compatibility client, Firebase project/data, or legacy recovery source until the full frontend/domain API migration, D1 import reconciliation, Cloudflare runtime tests and rollback checks are complete.
+
+## Další migrační práce — 2026-11-06
+
+- Připraven `scripts/firebase-d1-import.mjs`: převádí export `playerStats` přímo do SQL pro D1 (profily, agregované statistiky, kategorie, rivality a placeholder profily pro protivníky bez vlastního profilu). Vytváří checksum a import ledger; stejný export nelze započítat dvakrát. Skript nic neposílá do Firebase ani Cloudflare.
+- Přidány testy mapování a integrační test, který spouští vygenerované SQL proti všem čtyřem skutečným SQL migracím v SQLite.
+- Opraveno ukládání `total_sabotages_used` při dokončení hry. Počet sabotážních akcí se nyní přenáší z Durable Object do D1.
+- Server nyní odmítá sabotáž bez serverově získaného nabití, nedovolí zaměřit sebe nebo odpojeného hráče, kontroluje cílové kolo a spotřebuje nabití. Aktivace Power Play spotřebuje celé nabití.
+- Přidány regresní testy těchto pravidel.
+- CI pro importní SQL na revizi `78c0a490` prošlo; CI pro nejnovější úpravy serverové logiky je právě ověřováno.
+
+Tato práce stále neodstraňuje starý kompatibilní `db.ref()` klient ani nedokazuje kompletní migraci původního UI. Žádný skutečný Firebase export zatím nebyl dostupný, D1 nebylo vytvořeno ani nasazeno a Cloudflare produkční zdroje nebyly změněny.
