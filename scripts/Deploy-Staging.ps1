@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$Branch = 'backend/repair-v1'
+$Branch = 'feature/persistent-player-identity'
 $Project = 'ukaz-co-vis-game-staging'
 $Work = Join-Path $env:TEMP 'ukaz-co-vis-staging-deploy'
 
@@ -81,8 +81,8 @@ Remove-Item (Join-Path $site 'package-lock.json') -ErrorAction SilentlyContinue
 $index = Join-Path $site 'index.html'
 if (-not (Test-Path $index)) { throw "Chybi frontend/legacy/index.html." }
 $html = [System.IO.File]::ReadAllText($index)
-if (-not $html.Contains('__LEGACY_DB_URL__')) { throw "V HTML chybi placeholder Cloudflare DB URL." }
-$html = $html.Replace('__LEGACY_DB_URL__', $dbUrl)
+if (-not $html.Contains('__CLOUDFLARE_DB_URL__')) { throw "V HTML chybi placeholder Cloudflare DB URL." }
+$html = $html.Replace('__CLOUDFLARE_DB_URL__', $dbUrl)
 [System.IO.File]::WriteAllText($index,$html,[System.Text.UTF8Encoding]::new($false))
 
 Write-Host "[6/6] Publikuji web na Cloudflare Pages..."
