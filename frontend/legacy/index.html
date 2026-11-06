@@ -4354,19 +4354,17 @@ function startNextRound(){
 
 async function finalizeCategoryVote(cancelled){
   if(!isHost || phase!=='vote') return;
-  phase='vote-resolving'; // zabrání dvojímu vyhodnocení při rychlém dvojkliku
+  phase='vote-resolving';
   if(voteTimeoutHandle){clearTimeout(voteTimeoutHandle);voteTimeoutHandle=null;}
   let winner=null;
   if(!cancelled){
-    let votes={};
-    try{const snap=await db.ref(`rooms/${roomCode}/votes/${voteRound}`).get();votes=snap.exists()?snap.val():{};}catch(e){}
-    const counts={}; voteOptions.forEach(c=>counts[c]=0);
-    Object.values(votes||{}).forEach(v=>{if(Object.prototype.hasOwnProperty.call(counts,v))counts[v]++;});
-    const max=Math.max(0,...Object.values(counts));
-    const leaders=voteOptions.filter(c=>(counts[c]||0)===max);
-    winner=(leaders.length?leaders:voteOptions)[Math.floor(Math.random()*(leaders.length?leaders:voteOptions).length)];
+    try{
+      const response=await window.ukazCloudflareAPI.room.resolveVote();
+      winner=response.result?.category||null;
+    }catch(error){
+      console.warn("Cloudflare category vote could not be resolved:",error);
+    }
   }
-  try{await db.ref(`rooms/${roomCode}/votes/${voteRound}`).remove();}catch(e){}
   forcedCategoryForNextRound=winner;
   phase='question';
   originalStartNextRound();
@@ -4385,7 +4383,7 @@ function renderPlayerCategoryVote(){
   wrap.querySelectorAll('[data-vote-cat]').forEach(btn=>btn.addEventListener('click',async()=>{
     if(!roomCode||!myId||phase!=='vote') return;
     myCategoryVote=btn.dataset.voteCat;
-    try{await db.ref(`rooms/${roomCode}/votes/${voteRound}/${myId}`).set(myCategoryVote);}
+    try{await window.ukazCloudflareAPI.room.voteCategory(myCategoryVote);}
     catch(e){el('cv-player-status').textContent='Hlas se nepodařilo uložit. Zkus to znovu.';return;}
     wrap.querySelectorAll('button').forEach(b=>{b.disabled=true;b.style.opacity=b===btn?'1':'.55';});
     el('cv-player-status').textContent=`Tvůj hlas: ${myCategoryVote}. Čekej na výsledek.`;
