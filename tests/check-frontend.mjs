@@ -41,25 +41,22 @@ checkJavaScript(appClient, "Primary Cloudflare client");
 
 const legacyHtml = fs.readFileSync("frontend/legacy/index.html", "utf8");
 const apiClient = fs.readFileSync("frontend/legacy/cloudflare-api.js", "utf8");
-const compatibilityClient = fs.readFileSync("frontend/legacy/cloudflare-db-client.js", "utf8");
 
 if (/firebase-(app|database)-compat\.js|firebase\.initializeApp|firebaseConfig/i.test(legacyHtml)) {
   throw new Error("Legacy frontend still contains Firebase SDK/configuration");
 }
-if (!legacyHtml.includes('src="./cloudflare-api.js"') ||
-    !legacyHtml.includes('src="./cloudflare-db-client.js"')) {
-  throw new Error("Legacy frontend is missing its explicit API or temporary Cloudflare compatibility client");
+if (!legacyHtml.includes('src="./cloudflare-api.js"')) {
+  throw new Error("Legacy frontend is missing its explicit Cloudflare API client");
 }
-if (legacyHtml.indexOf('src="./cloudflare-api.js"') > legacyHtml.indexOf('src="./cloudflare-db-client.js"')) {
-  throw new Error("Explicit Cloudflare API must load before the compatibility client");
+if (legacyHtml.includes("cloudflare-db-client.js") || legacyHtml.includes("UKAZ_CLOUDFLARE_DB_URL")) {
+  throw new Error("Legacy frontend still references the removed database compatibility client");
 }
 const remainingRefs = (legacyHtml.match(/db\.ref\s*\(/g) || []).length;
-if (remainingRefs > 8) {
-  throw new Error("Legacy database compatibility usage increased: " + remainingRefs + " db.ref calls");
+if (remainingRefs !== 0) {
+  throw new Error("Legacy frontend still contains " + remainingRefs + " generic db.ref calls");
 }
 inlineScripts(legacyHtml, "Legacy frontend");
 checkJavaScript(apiClient, "Legacy explicit Cloudflare API client");
-checkJavaScript(compatibilityClient, "Temporary Cloudflare compatibility client");
 
 for (const external of ["fonts.googleapis.com", "unpkg.com/leaflet", "cdn.jsdelivr.net/npm/qrcode-generator"]) {
   if (legacyHtml.includes(external)) throw new Error("Legacy frontend still loads external asset: " + external);
@@ -69,4 +66,4 @@ for (const dependency of ["leaflet", "qrcode-generator", "@fontsource/anton", "@
   if (!packageJson.dependencies?.[dependency]) throw new Error("Missing declared frontend dependency: " + dependency);
 }
 
-console.log("Frontend syntax OK; legacy UI has no Firebase SDK and currently contains " + remainingRefs + " tracked db.ref call sites.");
+console.log("Frontend syntax OK; legacy UI has no Firebase SDK or generic database compatibility calls.");
