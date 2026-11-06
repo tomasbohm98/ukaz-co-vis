@@ -397,3 +397,36 @@ test("classic rooms reject joins after their lobby phase", async () => {
   const body=await response.json();
   assert.equal(body.error,"ROOM_NOT_JOINABLE");
 });
+
+
+test("host reveal resolves submitted quiz answers and applies server scoring", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b");
+  const r=state({players:[a,b],hostPlayerId:a.id,answers:{b:{answerIndex:0,at:Date.now()-1000}}});
+  const result=await room.act(r,{id:a.id,role:"host"},{type:"reveal"});
+  assert.equal(result.error,undefined);
+  assert.equal(r.phase,"reveal");
+  assert.equal(r.lastResult.results.length,1);
+  assert.equal(r.lastResult.results[0].playerId,"b");
+  assert.equal(b.score>0,true);
+  assert.equal(a.score,0);
+  assert.equal(r.lastMessage,"Kolo ukončeno moderátorem");
+});
+
+test("wrong quiz answer resets the complete special-ability charge", async () => {
+  const {room}=makeRoom(), p=player();
+  p.powerCharge=2; p.powerReady=false; p.powerPlayActive=true;
+  const r=state({players:[p]});
+  await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:1});
+  assert.equal(p.powerCharge,0);
+  assert.equal(p.powerReady,false);
+  assert.equal(p.powerPlayActive,false);
+});
+
+test("quiz-only risk and power actions are rejected in other modes", async () => {
+  const {room}=makeRoom(), p=player();
+  p.powerReady=true; p.powerCharge=3;
+  const r=state({players:[p],mode:"anagram",settings:{rounds:5,timeLimit:20,riskPoints:true}});
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"set-risk",stake:10})).error,"RISK_DISABLED");
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"activate-power"})).error,"POWER_NOT_READY");
+  assert.equal(p.powerReady,true);
+});
