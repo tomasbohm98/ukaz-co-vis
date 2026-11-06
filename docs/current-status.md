@@ -12,6 +12,7 @@ Last reviewed: 2026-11-06
 - The Worker has explicit APIs for identity, profiles, custom questions, statistics and Durable Object room actions. Its five room modes are quiz, blind map, drawing, anagram and bomb.
 - D1 completion persistence, identity handling and the Firebase-statistics SQL importer have automated tests. The importer only generates SQL; it does not connect to Firebase or Cloudflare.
 - Historical original HTML under `backups/original-game/` remains a recovery artifact and must never be deployed.
+- The legacy classic game-end stats write is now read-only: the UI shows saved D1 stats but does not persist client-reported scores. Those results must wait for server-authoritative classic scoring.
 - No production deployment, Firebase data import, Firebase configuration change, or source-data deletion has been performed.
 
 ## Target architecture
@@ -34,12 +35,12 @@ Last reviewed: 2026-11-06
 
 - Isolated branch: `migration/full-cloudflare-cutover-2026-11-06`, based on `feature/persistent-player-identity`.
 - Draft PR #3: https://github.com/tomasbohm98/ukaz-co-vis/pull/3 (does not target production/main).
-- The latest migration CI run on this branch completed successfully. It covers Worker syntax, authoritative room tests, D1 completion persistence, persistent identity, Firebase-to-D1 importer mapping and execution of generated SQL against the SQLite schema.
+- The latest passing migration CI run before the current integration changes covered Worker syntax, authoritative room tests, D1 completion persistence, persistent identity, Firebase-to-D1 importer mapping and execution of generated SQL against the SQLite schema. The current integration changes are running through CI.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption and blind-map reveal synchronization after every connected player has guessed.
-- CI now syntax-checks the primary and recovered frontends, verifies that the recovered UI does not load Firebase, checks API script ordering and caps the tracked legacy compatibility call sites at the current count. A browser-client test verifies API URL normalization and authenticated custom-question CRUD requests.
+- CI now requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD and classic room actions.
 
 ## Release safety
 
 - Production `main`, Firebase data/configuration and live Cloudflare resources have not been changed.
-- Do not remove the compatibility client, Firebase project/data, or legacy recovery source until the original UI/domain API migration, D1 import reconciliation, Cloudflare runtime tests and rollback checks are complete.
+- The generic compatibility client has been removed from the active branch. Do not delete Firebase project/data or legacy recovery sources until D1 import reconciliation, server-authoritative classic game migration, Cloudflare runtime tests and rollback checks are complete.
 - The presence of D1 SQL migrations or passing SQLite tests does not prove that a live D1 database is provisioned or bound to the Worker.
