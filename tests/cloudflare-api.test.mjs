@@ -49,3 +49,21 @@ test("custom-question domain methods use identity auth and encoded resource path
   assert.equal(requests[2].init.method,"PUT");
   assert.equal(requests[3].init.method,"DELETE");
 });
+
+test("classic room API uses per-room tokens and exposes preview without auth",async()=>{
+  const {api,calls}=loadApi();
+  api.setRoom("ABC234","b".repeat(64));
+  await api.room.setClassicMeta({phase:"lobby"},"ABC234");
+  api.setRoom("DEF345","c".repeat(64));
+  await api.room.updateClassicPlayer({name:"Karel",score:10},"ABC234");
+  await api.room.classicMeta("ABC234");
+  await api.room.preview("GHI456");
+  const actions=calls.filter(x=>x.url.includes("/action"));
+  assert.equal(actions.length,2);
+  assert.equal(actions[0].init.headers.Authorization,"Bearer "+"b".repeat(64));
+  assert.equal(actions[1].init.headers.Authorization,"Bearer "+"b".repeat(64));
+  const stateCall=calls.find(x=>x.url.endsWith("/ABC234/state"));
+  assert.equal(stateCall.init.headers.Authorization,"Bearer "+"b".repeat(64));
+  const previewCall=calls.find(x=>x.url.endsWith("/GHI456/preview"));
+  assert.equal(previewCall.init.headers.Authorization,undefined);
+});
