@@ -78,7 +78,7 @@ export async function persistCompletedGame(db, room) {
       statements.push(db.prepare(`INSERT INTO rivalries
         (player_low_id,player_high_id,games_together,low_wins,high_wins,draws)
         SELECT ?1,?2,1,?3,?4,?5
-        WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?6 AND applied_at IS NULL)
+        WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?11 AND applied_at IS NULL)
         ON CONFLICT(player_low_id,player_high_id) DO UPDATE SET
           games_together=games_together+1,
           low_wins=low_wins+excluded.low_wins,
