@@ -90,7 +90,7 @@ Use a queue for completed-match persistence if that work should not block room a
 
 ## Direct production rebuild and activation gates
 
-1. Complete migration of all remaining legacy frontend database calls to explicit Cloudflare domain APIs; the Firebase SDK/configuration have already been removed from the active frontend.
+1. Keep the active frontend on explicit Cloudflare domain APIs only. The generic Realtime Database compatibility Worker, binding and frontend bridge have been retired; complete the remaining server-authoritative game-rule migration.
 2. Define and test a stable versioned API contract between frontend and Worker.
 3. Read the live Cloudflare Worker source, bindings, account resources and Durable Object migration history.
 4. Reconcile the candidate Worker and migration with the live environment before changing anything. Since downtime is acceptable, replace the existing deployment directly when ready rather than maintaining a duplicate stack.
