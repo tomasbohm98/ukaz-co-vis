@@ -12,6 +12,8 @@
 <link rel="manifest" id="pwa-manifest-link">
 <link rel="apple-touch-icon" id="pwa-apple-icon">
 
+<script>window.UKAZ_CLOUDFLARE_API_URL="__CLOUDFLARE_API_URL__";</script>
+<script src="./cloudflare-api.js"></script>
 <script>window.UKAZ_CLOUDFLARE_DB_URL="__CLOUDFLARE_DB_URL__";</script>
 <script src="./cloudflare-db-client.js"></script>
 <script src="./vendor/qrcode-generator/qrcode.js"></script>
@@ -1987,9 +1989,9 @@ ACHIEVEMENTS.forEach(a=>{ a.check = s => a.valueFn(s||{}) >= a.target; });
 function getAchievementsFor(stats){ return ACHIEVEMENTS.filter(a=>a.check(stats||{})); }
 async function fetchStatsFor(name){
   try{
-    const snap = await db.ref(`playerStats/${sanitizeNameKey(name)}`).get();
-    return snap.exists() ? snap.val() : {};
-  }catch(e){ return {}; }
+    const result = await window.ukazCloudflareAPI.statsMe();
+    return result && result.stats ? result.stats : {};
+  }catch(e){ console.warn("Cloudflare stats:",e.message); return {}; }
 }
 
 /* ---------------- SOUND & HAPTICS ---------------- */
@@ -2230,11 +2232,11 @@ const screens = ['home-screen','join-screen','host-lobby-screen','player-lobby-s
 function showScreen(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); const target=el(id); if(target) target.classList.add('active'); }
 document.querySelectorAll('.back-link').forEach(b=>{ b.addEventListener('click', ()=>{ stopListeners(); showScreen(b.dataset.back); }); });
 
-if(cloudflareReady){
-  db.ref('.info/connected').on('value', snap=>{
-    const badge = el('conn-badge');
-    if(snap.val()===true){ badge.textContent='● online'; badge.className='conn-badge ok'; }
-    else{ badge.textContent='● offline'; badge.className='conn-badge bad'; }
+if(window.ukazCloudflareAPI && window.ukazCloudflareAPI.connected){
+  window.ukazCloudflareAPI.health().then(()=>{
+    const badge=el('conn-badge');badge.textContent='● online';badge.className='conn-badge ok';
+  }).catch(()=>{
+    const badge=el('conn-badge');badge.textContent='● offline';badge.className='conn-badge bad';
   });
 } else {
   el('conn-badge').textContent = '● nenastaveno'; el('conn-badge').className = 'conn-badge bad';
