@@ -2041,6 +2041,7 @@ function questionKey(cat,q){ return cat+'|'+q.q; }
 function shuffleArray(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
 
 let customQuestions = [];
+let customQuestionsReady = false;
 let editingCustomQuestionIndex = -1;
 let secretCategoryEnabled = false;
 let riskPointsEnabled = false;
@@ -2069,6 +2070,7 @@ async function loadCustomQuestionsFromCloudflare(){
     seen.add(key);
   }
   customQuestions=migrated;
+  customQuestionsReady=true;
   try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
   if(customQuestions.length)selectedCategories.add(CUSTOM_CATEGORY_NAME);
   renderCustomQLists();
@@ -2360,6 +2362,7 @@ function renderCustomQLists(){
     list.querySelectorAll('.cq-remove').forEach(btn=>{
       btn.addEventListener('click', async ()=>{
         const removedIndex=parseInt(btn.dataset.idx), question=customQuestions[removedIndex];
+        if(!customQuestionsReady){alert('Vlastní otázky se ještě načítají ze serveru.');return;}
         if(!question)return;
         try{
           if(question.id)await window.ukazCloudflareAPI.customQuestions.remove(question.id);
@@ -2391,6 +2394,7 @@ function setupCustomQuestionUI(prefix){
     const w3 = el(`${prefix}-cq-wrong3`).value.trim();
     const errEl = el(`${prefix}-cq-error`);
     errEl.textContent = '';
+    if(!customQuestionsReady){errEl.textContent='Vlastní otázky se ještě načítají ze serveru.';return;}
     if(!qText || !correct || !w1 || !w2 || !w3){ errEl.textContent = 'Vyplň otázku a všechny 4 odpovědi.'; return; }
 
     const answers = [correct, w1, w2, w3];
@@ -2441,6 +2445,7 @@ function installCustomQuestionTransfer(prefix){
   if(fileInput) fileInput.addEventListener('change',async()=>{
     const file=fileInput.files && fileInput.files[0]; if(!file) return;
     try{
+      if(!customQuestionsReady)throw new Error('Vlastní otázky se ještě načítají ze serveru.');
       const parsed=JSON.parse(await file.text());
       if(!Array.isArray(parsed)) throw new Error('Soubor musí obsahovat pole otázek.');
       const valid=parsed.filter(q=>q && typeof q.q==='string' && q.q.trim() && Array.isArray(q.a) && q.a.length===4 && q.a.every(a=>typeof a==='string' && a.trim()) && Number.isInteger(q.correct) && q.correct>=0 && q.correct<4);
