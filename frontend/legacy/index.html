@@ -3463,8 +3463,8 @@ function launchConfetti(count=80){
 /* ---------------- REACTIONS ---------------- */
 async function sendReaction(emoji){
   if(!roomCode || !myId) return;
-  try{ await db.ref(`rooms/${roomCode}/reactions`).push({emoji, fromId:myId, fromName:(me&&me.name)||'?', at:Date.now()}); }
-  catch(e){}
+  try{ await window.ukazCloudflareAPI.room.action("reaction",{emoji},roomCode); }
+  catch(e){ console.warn("Reakci se nepodařilo odeslat:",e.message); }
 }
 function showReactionToast(val){
   const host = el('player-game-screen');
