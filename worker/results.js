@@ -91,8 +91,8 @@ export async function persistCompletedGame(db, room) {
   // is inserted with a pending marker in migration 0003's extended schema.
   for (const p of players) {
     statements.push(db.prepare(`INSERT INTO player_stats
-      (player_id,games_played,games_won,total_points,best_score,current_streak,best_streak)
-      SELECT ?1,1,?2,?3,?4,?5,?5
+      (player_id,games_played,games_won,total_points,best_score,current_streak,best_streak,total_correct,total_rounds)
+      SELECT ?1,1,?2,?3,?4,?5,?5,?6,?7
       WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?6 AND applied_at IS NULL)
       ON CONFLICT(player_id) DO UPDATE SET
         games_played=games_played+1,
@@ -101,9 +101,11 @@ export async function persistCompletedGame(db, room) {
         best_score=MAX(best_score,excluded.best_score),
         current_streak=CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END,
         best_streak=MAX(best_streak,CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END),
+        total_correct=total_correct+excluded.total_correct,
+        total_rounds=total_rounds+excluded.total_rounds,
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
       .bind(p.id, winnerIds.has(p.id) ? 1 : 0, p.score, p.score,
-        winnerIds.has(p.id) ? 1 : 0, gameId));
+        winnerIds.has(p.id) ? 1 : 0, p.correctAnswers, p.roundsPlayed, gameId));
   }
 
   statements.push(db.prepare(`UPDATE game_completion_events
