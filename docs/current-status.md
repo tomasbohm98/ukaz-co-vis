@@ -36,7 +36,7 @@ Last reviewed: 2026-11-06
 
 - Isolated branch: `migration/full-cloudflare-cutover-2026-11-06`, based on `feature/persistent-player-identity`.
 - Draft PR #3: https://github.com/tomasbohm98/ukaz-co-vis/pull/3 (does not target production/main).
-- The latest CI run after retiring the generic database Worker and its test/deployment path is pending. The last fully passing run before this cleanup was https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42182187255.
+- The latest CI run after retiring the generic database Worker and its test/deployment path passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42186222957.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption and blind-map reveal synchronization after every connected player has guessed.
 - CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
 
