@@ -61,3 +61,13 @@ Celkových 22 % je zaokrouhlený vážený odhad podle dokončených částí pr
 - Původní HTML a zálohy se nemažou ani nepřepisují.
 - Práce zůstává na `backend/repair-v1`; PR #1 je draft.
 - Produkční deploy, databázové migrace a změny Netlify se neprovádějí bez výslovného souhlasu.
+
+
+## Aktualizace 2026-11-06 — odstranění Firebase z původního klienta
+
+- Z původního `frontend/legacy/index.html` byla odstraněna Firebase konfigurace včetně API klíče, Firebase URL, inicializace SDK a všech textových/identifikačních výskytů Firebase.
+- Původní UI nyní inicializuje databázového klienta přes `window.ukazCloudflareDatabase` a `cloudflareReady`.
+- Kompatibilitní klient byl přejmenován na `frontend/legacy/cloudflare-db-client.js`; komunikuje s Cloudflare databázovým Workerem a zachovává původní `db.ref` kontrakt, aby šlo zachovat existující obrazovky během postupného převodu na doménové API.
+- Staging skript nyní nasazuje tuto pracovní větev a nahrazuje nový placeholder `__CLOUDFLARE_DB_URL__`.
+
+**Co tato změna NEZNAMENÁ:** Firebase už není inicializován v původním klientovi, ale starý databázový datový model a část herní logiky v prohlížeči zatím zůstávají. Cloudflare kompatibilitní DB je migrační mezivrstva, nikoli konečný autoritativní backend. Následuje převod všech zápisů a herních operací na Worker/ Durable Objects, profilových dat na D1 a odstranění obecných `db.ref` operací. Žádné testy ani nasazení nebyly v rámci této změny spuštěny.
