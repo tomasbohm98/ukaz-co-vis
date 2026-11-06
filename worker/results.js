@@ -78,7 +78,7 @@ export async function persistCompletedGame(db, room) {
       statements.push(db.prepare(`INSERT INTO rivalries
         (player_low_id,player_high_id,games_together,low_wins,high_wins,draws)
         SELECT ?1,?2,1,?3,?4,?5
-        WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?11 AND applied_at IS NULL)
+        WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?6 AND applied_at IS NULL)
         ON CONFLICT(player_low_id,player_high_id) DO UPDATE SET
           games_together=games_together+1,
           low_wins=low_wins+excluded.low_wins,
@@ -96,7 +96,7 @@ export async function persistCompletedGame(db, room) {
     statements.push(db.prepare(`INSERT INTO player_stats
       (player_id,games_played,games_won,total_points,best_score,current_streak,best_streak,total_correct,total_rounds)
       SELECT ?1,1,?2,?3,?4,?5,?5,?6,?7
-      WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?6 AND applied_at IS NULL)
+      WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?11 AND applied_at IS NULL)
       ON CONFLICT(player_id) DO UPDATE SET
         games_played=games_played+1,
         games_won=games_won+excluded.games_won,
