@@ -311,3 +311,33 @@ test("host cannot leave its own room and ordinary players cannot kick", async ()
   assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"leave"})).error,"HOST_CANNOT_LEAVE");
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
 });
+
+
+test("sabotage requires an earned server-side charge and consumes it exactly once", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");
+  const r=state({players:[host,guest],hostPlayerId:host.id,mode:"quiz",phase:"playing",hazards:{}});
+  const denied=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
+  assert.equal(denied.error,"POWER_NOT_READY");
+  host.powerReady=true; host.powerCharge=3;
+  const self=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:host.id,hazardType:"shuffle",round:2});
+  assert.equal(self.error,"INVALID_HAZARD_TARGET");
+  const scheduled=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
+  assert.equal(scheduled.error,undefined);
+  assert.equal(host.powerReady,false);
+  assert.equal(host.powerCharge,0);
+  assert.equal(host.sabotagesUsed,1);
+  assert.equal(r.hazards[2].length,1);
+  const repeated=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
+  assert.equal(repeated.error,"POWER_NOT_READY");
+});
+
+test("power play consumes the full three-answer charge", async () => {
+  const {room}=makeRoom(), p=player("p1");
+  p.powerReady=true; p.powerCharge=3;
+  const r=state({players:[p]});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"activate-power"});
+  assert.equal(result.error,undefined);
+  assert.equal(p.powerReady,false);
+  assert.equal(p.powerCharge,0);
+  assert.equal(p.powerPlayActive,true);
+});
