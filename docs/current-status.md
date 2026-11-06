@@ -2,26 +2,26 @@
 
 Last reviewed: 2026-11-06
 
-## Firebase retirement status
+## Legacy backend retirement status
 
-- Firebase SDK scripts and Firebase configuration are absent from the active frontend.
-- The active legacy game UI no longer loads `cloudflare-db-client.js`, contains no `db.ref()` calls, and does not reference the legacy DB URL setting.
+- The active frontend contains no Firebase SDK/configuration, no `db.ref()` calls and no generic database-compatibility client.
+- The retired generic Realtime Database Worker (`worker/legacy-worker.js`), `LegacyDatabase` Durable Object, `LEGACY_DB` Wrangler binding, legacy staging config, compatibility tests and retired bridge deployment scripts have been deleted from this branch.
 - Classic quiz and online map room creation/join now use the Worker room API and six-character Durable Object room codes. Room metadata, player presentation state, polling listeners and reactions use explicit room domain actions/state; the generic compatibility client was deleted.
 - `frontend/legacy/cloudflare-api.js` retains per-room authorization sessions and exposes explicit identity, profile, room, classic-session, statistics, custom-question CRUD and gameplay methods.
 - The recovered UI now loads owned custom questions from D1, migrates its prior localStorage question set once when needed, and performs create/edit/delete/import through the authenticated custom-question API. localStorage remains a recovery/cache copy, not the source of truth.
 - The primary `frontend/index.html` is a separate Cloudflare test client, not a complete replacement for the recovered legacy UI.
 - The Worker has explicit APIs for identity, profiles, custom questions, statistics and Durable Object room actions. Its five room modes are quiz, blind map, drawing, anagram and bomb.
-- D1 completion persistence, identity handling and the Firebase-statistics SQL importer have automated tests. The importer only generates SQL; it does not connect to Firebase or Cloudflare.
-- Historical original HTML under `backups/original-game/` remains a recovery artifact and must never be deployed.
+- D1 completion persistence, identity handling and the one-way historical-statistics SQL importer have automated tests. The importer only converts a user-supplied export into SQL; it does not connect to Firebase or Cloudflare. It is intentionally retained until historical data import and reconciliation are complete.
+- Historical original HTML and recovery snapshots under `backups/` and `recovery/` remain offline rollback artifacts only; they must never be deployed.
 - The legacy classic game-end stats write is now read-only: the UI shows saved D1 stats but does not persist client-reported scores. Those results must wait for server-authoritative classic scoring.
-- No production deployment, Firebase data import, Firebase configuration change, or source-data deletion has been performed.
+- No production deployment or historical statistics import has been performed. Firebase source data and archived recovery material have not been deleted.
 
 ## Target architecture
 
 - Cloudflare Worker: explicit domain API and authoritative game rules.
 - Durable Objects: live room state, player membership, mode state and synchronization.
 - D1: persistent identities, profiles, results, statistics, rivalries, achievements and custom questions.
-- Frontend: explicit API client only; no Firebase SDK, no `db.ref()`, and no generic realtime-database compatibility layer in the final release.
+- Frontend/backend runtime: explicit Cloudflare domain APIs only; no Firebase SDK/configuration, no `db.ref()`, no generic realtime-database compatibility Worker or `LEGACY_DB` binding.
 
 ## Verified remaining work
 
@@ -36,12 +36,12 @@ Last reviewed: 2026-11-06
 
 - Isolated branch: `migration/full-cloudflare-cutover-2026-11-06`, based on `feature/persistent-player-identity`.
 - Draft PR #3: https://github.com/tomasbohm98/ukaz-co-vis/pull/3 (does not target production/main).
-- The latest migration CI run passed after the classic frontend and D1 custom-question integration: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42182122406. It covers Worker syntax, frontend syntax and zero compatibility calls, browser API client tests, authoritative room tests, D1 completion persistence, persistent identity, Firebase-to-D1 importer mapping and execution of generated SQL against the SQLite schema.
+- The latest CI run after retiring the generic database Worker and its test/deployment path is pending. The last fully passing run before this cleanup was https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42182187255.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption and blind-map reveal synchronization after every connected player has guessed.
-- CI now requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD and classic room actions.
+- CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
 
 ## Release safety
 
 - Production `main`, Firebase data/configuration and live Cloudflare resources have not been changed.
-- The generic compatibility client has been removed from the active branch. Do not delete Firebase project/data or legacy recovery sources until D1 import reconciliation, server-authoritative classic game migration, Cloudflare runtime tests and rollback checks are complete.
+- No Firebase service is used by the active runtime. Retain the offline export importer and archived recovery sources until D1 import reconciliation, server-authoritative classic game migration, Cloudflare runtime tests and rollback checks are complete. Do not delete the source Firebase project/data before that reconciliation.
 - The presence of D1 SQL migrations or passing SQLite tests does not prove that a live D1 database is provisioned or bound to the Worker.
