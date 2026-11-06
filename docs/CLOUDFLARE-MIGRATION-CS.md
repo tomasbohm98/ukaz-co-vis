@@ -1,61 +1,31 @@
-# Kompletní přesun Ukaž, co víš! na GitHub + Cloudflare
+# Stav migrace Ukaž co víš — Cloudflare
 
-## Co je už připraveno v repozitáři
+> **Aktuální stav: migrace není dokončená.** Tento dokument nahrazuje starý postup s obecným kompatibilním databázovým Workerem. Firebase SDK už není načítán aktivním frontendem, ale původní UI stále obsahuje volání `db.ref()`, která jsou dočasně obsluhována kompatibilní vrstvou. To není cílová architektura.
 
-- Kompletní původní HTML hry je archivováno v `backups/original-game/ukaz-co-vis-responsive.html`.
-- Zachovaná původní obrazovková struktura a herní režimy jsou v `frontend/legacy/index.html`.
-- Firebase SDK bylo z původního klienta odstraněno a nahrazeno kompatibilní vrstvou `frontend/legacy/legacy-firebase-bridge.js`.
-- `legacy-worker.js` / `worker/legacy-worker.js` poskytuje Cloudflare Durable Object databázi pro původní datové cesty.
-- `worker/worker.js` zůstává novým serverově autoritativním herním API pro postupný přesun pravidel hry.
-- Dva oddělené Wrangler staging konfiguráky umožňují nasadit oba Workery.
-- `scripts/Deploy-Staging.ps1` nasadí oba Workery, ověří jejich health endpointy a publikuje kompletní původní UI na Cloudflare Pages.
-- GitHub Actions kontroluje syntaxi, herní testy, kompatibilní databázi a oba Cloudflare bundly.
+## Cílová architektura
 
-## Co tento mezikrok skutečně znamená
+- Cloudflare Worker: veřejné API, validace, oprávnění a autoritativní herní pravidla.
+- Durable Objects: stav místností, hráči, živé herní režimy a synchronizace.
+- D1: profily, výsledky, statistiky, rivality, achievementy a vlastní otázky.
+- Frontend: pouze explicitní API příkazy; žádné `db.ref()`, Firebase SDK ani obecná key-value databázová vrstva.
 
-Původní UI a jeho režimy zůstávají zachovány. Čtení/zápis dat místo Firebase míří na Cloudflare Durable Objects. Staré UI tak může začít běžet na nové infrastruktuře bez přepsání všech obrazovek najednou.
+## Co je aktuálně hotové
 
-**Pozor:** toto je migrační most pro izolované testování. Některá původní herní pravidla, vyhodnocení a bodování stále běží v klientském JavaScriptu. Nesmí se zatím používat jako veřejná produkční verze. Nové serverové herní API je připravené souběžně, ale původní UI zatím není kompletně převedeno na jeho autoritativní akce.
+- Původní kompletní UI je zachováno v `frontend/legacy/index.html`.
+- Firebase SDK a konfigurace jsou z aktivního HTML odstraněny.
+- Cloudflare Worker, identita hráče a základní API existují.
+- Historický původní HTML soubor zůstává pouze v `backups/original-game/` a není určen k nasazení.
+- Starý importer statistik a starý staging deploy byly deaktivovány, protože mířily do dočasné kompatibilní databáze. Jejich původní podoba je archivována v `backups/legacy/`.
 
-## Přesun dat
+## Co zbývá
 
-- Otázky, mapové cíle, logo a obrazovky jsou součástí původního frontendu a jeho zdroj je v GitHubu.
-- Trvalé profily a statistiky jsou v Firebase pod `playerStats`. Skript `scripts/Migrate-Firebase-Stats-To-Cloudflare.ps1` je exportuje, uloží lokální JSON zálohu a po jednotlivých profilech je nahraje do Cloudflare.
-- Aktivní `rooms/*` se záměrně nepřenášejí: jsou to dočasné herní relace, ne trvalá data. Firebase zůstane nedotčená jako rollback/záloha.
-- Migraci statistik spusť až po nasazení Cloudflare DB Workeru.
+1. Přepsat všechna volání `db.ref()` v původním UI na doménové Cloudflare API.
+2. Dokončit serverové akce a synchronizaci pro kvíz, slepou mapu, kreslení, přesmyčky, bombu, hlasování, reakce a moderátorské funkce.
+3. Dokončit D1 schéma a API pro profily, výsledky, statistiky, rivality a vlastní otázky.
+4. Připravit nový přímý import historických statistik do D1 s dry-run reportem, zálohou, validací a idempotencí.
+5. Ověřit kompletní hru na stagingu včetně více zařízení a obnovy spojení.
+6. Teprve po ověření a samostatném schválení provést produkční přepnutí a odpojit původní databázi.
 
-## Nasazení testovací platformy
+## Bezpečnostní hranice
 
-V PowerShellu v checkoutu větve `backend/repair-v1`:
-
-    npx wrangler login
-    Set-ExecutionPolicy -Scope Process Bypass
-    .\scripts\Deploy-Staging.ps1
-
-Po úspěchu skript vypíše adresu Cloudflare Pages webu, herního API a databáze.
-
-## Migrace hráčských statistik
-
-Po nasazení databáze:
-
-    .\scripts\Migrate-Firebase-Stats-To-Cloudflare.ps1 -CloudflareDbUrl "https://URL-LEGACY-DB.workers.dev"
-
-Skript vytvoří soubor `firebase-playerStats-backup-*.json` v aktuálním adresáři, nahraje profily a ověří počet. Zdrojová Firebase data nemaže.
-
-## Co zbývá před ostrým provozem
-
-1. Převést odpovědi, bodování, schopnosti, tajné kategorie, finále, moderaci a rematch na serverové akce Durable Objects.
-2. Převést dlouhodobé statistiky z kompatibilní DO vrstvy do D1 s verzovaným schématem a idempotentním zápisem.
-3. Převést kresby a další binární obsah do R2, pokud jejich velikost a retence vyžadují objektové úložiště.
-4. Nahradit polling kompatibilní vrstvy efektivním realtime transportem a doplnit autentizaci jednotlivých relací.
-5. Otestovat všechny režimy na více skutečných zařízeních, obnovu spojení a oprávnění TV obrazovky.
-6. Teprve poté odstranit migrační most, dokončit release a přepnout veřejnou doménu.
-
-## Stav
-
-- Zdrojová hra v GitHubu: ano, archiv + zachované původní UI.
-- Cloudflare kompatibilní databázová vrstva: implementována a testována v CI.
-- Cloudflare autoritativní herní API: implementováno částečně a testováno v CI.
-- Cloudflare Pages/Workers reálně nasazeny: zatím ne; vyžaduje lokální přihlášení Wrangler.
-- Firebase trvalé statistiky fyzicky přeneseny: zatím ne; připraven bezpečný export/import se zálohou.
-- Ostrá produkce: beze změny.
+Žádný produkční deploy, import dat, změna pravidel zdrojové databáze ani mazání zdrojových dat se tímto postupem neprovádí. Staré skripty pro kompatibilní databázi jsou záměrně deaktivované. Testy se spustí až v závěrečné integrační fázi podle zadání projektu.
