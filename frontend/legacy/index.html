@@ -3971,8 +3971,9 @@ el('map-online-create-btn').addEventListener('click', async () => {
   el('map-online-create-btn').disabled = true;
 
   mapOnlineHost = true;
-  mapOnlineCode = genCode();
   myName = name;
+  const created = await window.ukazCloudflareAPI.createRoom(name);
+  mapOnlineCode = created.roomCode; roomCode = mapOnlineCode; myId = created.playerId;
   try { localStorage.setItem('ukazCoNevisPlayerName', name); } catch(e){}
 
   me = {
@@ -4036,7 +4037,8 @@ el('map-online-join-btn').addEventListener('click', async () => {
   if (meta.phase !== 'map_lobby') { errEl.textContent = 'Hra už probíhá.'; el('map-online-join-btn').disabled = false; return; }
 
   mapOnlineHost = false;
-  roomCode = code;
+  const joined = await window.ukazCloudflareAPI.joinRoom(code,name);
+  roomCode = code; mapOnlineCode = code; myId = joined.playerId;
   myName = name;
   try { localStorage.setItem('ukazCoNevisPlayerName', name); } catch(e){}
 
