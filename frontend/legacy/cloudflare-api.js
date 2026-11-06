@@ -57,6 +57,26 @@
     room:{
       async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state");},
       async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra}});},
+      async start(mode,settings={},category){return api.room.action("start",{mode,settings,category});},
+      async answer(answerIndex){return api.room.action("answer",{answerIndex});},
+      async next(category){return api.room.action("next",category?{category}:{});},
+      async reveal(){return api.room.action("reveal");},
+      async end(){return api.room.action("end");},
+      async pause(){return api.room.action("pause");},
+      async resume(){return api.room.action("resume");},
+      async voteCategory(category){return api.room.action("vote-category",{category});},
+      async resolveVote(){return api.room.action("resolve-vote");},
+      async mapGuess(lat,lng){return api.room.action("map-guess",{lat,lng});},
+      async drawingGuess(text){return api.room.action("drawing-guess",{text});},
+      async anagramGuess(text){return api.room.action("anagram-guess",{text});},
+      async addStroke(stroke){return api.room.action("stroke",stroke);},
+      async clearStrokes(){return api.room.action("clear-strokes");},
+      async reaction(emoji){return api.room.action("reaction",{emoji});},
+      async heartbeat(){return api.room.action("heartbeat");},
+      async leave(){return api.room.action("leave");},
+      async kick(playerId){return api.room.action("kick",{playerId});},
+      async setRisk(stake){return api.room.action("set-risk",{stake});},
+      async activatePower(){return api.room.action("activate-power");},
       watch(callback,{interval=900,code=roomCode}={}){
         if(!code)throw new Error("Není vybraná herní místnost.");
         const id=Symbol("room-watch");let stopped=false,busy=false,last="";
