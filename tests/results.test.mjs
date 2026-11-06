@@ -38,8 +38,8 @@ test("completed-game persistence binds the completion ledger ID at the correct S
     settings: { rounds: 5 },
     hostPlayerId: "p1",
     players: [
-      { id: "p1", score: 120, correctCount: 3, roundsPlayed: 5 },
-      { id: "p2", score: 80, correctCount: 2, roundsPlayed: 5 }
+      { id: "p1", score: 120, correctCount: 3, sabotagesUsed: 2, roundsPlayed: 5 },
+      { id: "p2", score: 80, correctCount: 2, sabotagesUsed: 0, roundsPlayed: 5 }
     ]
   };
 
@@ -56,6 +56,8 @@ test("completed-game persistence binds the completion ledger ID at the correct S
   const stats = batched.find(x => x.sql.includes("INSERT INTO player_stats"));
   assert.ok(stats, "aggregate stats statement should be included");
   assert.match(stats.sql, /game_id=\?11 AND applied_at IS NULL/);
-  assert.equal(stats.args.length, 11);
-  assert.equal(stats.args[10], result.gameId);
+  assert.equal(stats.args.length, 12);
+  assert.equal(stats.args[6], 2);
+  assert.equal(stats.args[11], result.gameId);
+  assert.match(stats.sql, /total_sabotages_used=total_sabotages_used\\+excluded.total_sabotages_used/);
 });
