@@ -13,6 +13,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 function arg(name) {
@@ -104,7 +105,7 @@ export function buildMigrationSql(root, sourceBytes) {
       const pairKey = low.normalized + "|" + high.normalized;
       const ownIsLow = low === record;
       const candidate = {
-        lowId: low.id, highId: high.id,
+        lowId: low.id, highId: high.id, lowNormalized: low.normalized, highNormalized: high.normalized,
         games: count(rival.games),
         lowWins: ownIsLow ? count(rival.wins) : count(rival.losses),
         highWins: ownIsLow ? count(rival.losses) : count(rival.wins),
@@ -147,7 +148,7 @@ export function buildMigrationSql(root, sourceBytes) {
 
   for (const r of rivalries.values()) {
     statements.push(`INSERT INTO rivalries (player_low_id,player_high_id,games_together,low_wins,high_wins,draws)
-      SELECT ${sql(r.lowId)},${sql(r.highId)},${r.games},${r.lowWins},${r.highWins},${r.draws}
+      SELECT (SELECT id FROM players WHERE normalized_name=${sql(r.lowNormalized)}),(SELECT id FROM players WHERE normalized_name=${sql(r.highNormalized)}),${r.games},${r.lowWins},${r.highWins},${r.draws}
       WHERE EXISTS (SELECT 1 FROM migration_imports WHERE id=${sql(importId)} AND status='started')
       ON CONFLICT(player_low_id,player_high_id) DO UPDATE SET
         games_together=excluded.games_together,low_wins=excluded.low_wins,
@@ -177,4 +178,4 @@ async function main() {
   await writeFile(output,built.sql,{encoding:"utf8",flag:"wx"});
   console.log("SQL created: " + output + " (refuses to overwrite an existing file)");
 }
-main().catch(error=>{console.error("Import preparation failed:",error.message);process.exitCode=1;});
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {\n  main().catch(error=>{console.error("Import preparation failed:",error.message);process.exitCode=1;});\n}
