@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { buildMigrationSql } from "../scripts/firebase-d1-import.mjs";
 
@@ -29,11 +30,12 @@ test("generated Firebase import SQL executes against the actual D1 migration sch
     assert.equal(db.prepare("SELECT total_correct AS n FROM player_stats s JOIN players p ON p.id=s.player_id WHERE p.display_name='Alice'").get().n,55);
     assert.equal(db.prepare("SELECT played AS n FROM player_category_stats c JOIN players p ON p.id=c.player_id WHERE p.display_name='Alice' AND category='Historie'").get().n,4);
     const rivalry=db.prepare("SELECT games_together,low_wins,high_wins,draws FROM rivalries").get();
-    const aliceId="legacy_"+(await import("node:crypto")).createHash("sha256").update("player:alice").digest("hex").slice(0,32);
-    const lowWins=aliceId < "legacy_"+(await import("node:crypto")).createHash("sha256").update("player:bob").digest("hex").slice(0,32) ? 5 : 2;\n    assert.deepEqual({...rivalry},{games_together:8,low_wins:lowWins,high_wins:7-lowWins,draws:1});
+    const aliceId="legacy_"+createHash("sha256").update("player:alice").digest("hex").slice(0,32);
+    const bobId="legacy_"+createHash("sha256").update("player:bob").digest("hex").slice(0,32);
+    const lowWins=aliceId < bobId ? 5 : 2;
+    assert.deepEqual({...rivalry},{games_together:8,low_wins:lowWins,high_wins:7-lowWins,draws:1});
     assert.equal(db.prepare("SELECT status FROM migration_imports WHERE id=?").get(built.importId).status,"completed");
 
-    // Reapplying the exact same export must not double-import or double-count.
     db.exec(built.sql);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM players").get().n,2);
     assert.equal(db.prepare("SELECT games_played AS n FROM player_stats s JOIN players p ON p.id=s.player_id WHERE p.display_name='Alice'").get().n,12);
