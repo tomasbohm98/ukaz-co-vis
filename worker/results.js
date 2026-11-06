@@ -1,0 +1,92 @@
+/**
+ * Durable game completion persistence.
+ *
+ * Durable Objects remain authoritative during play. This module is called
+ * only after a room reaches its terminal state. A completion ledger makes
+ * aggregate-stat updates idempotent across retries.
+ *
+ * The caller must pass only D1-backed player IDs. Anonymous legacy players
+ * without a D1 identity are intentionally omitted rather than creating
+ * unlinked or unverifiable profiles.
+ */
+function normalizePlayers(players) {
+  if (!Array.isArray(players)) return [];
+  return players
+    .filter(p => p && typeof p.id === "string" && p.id.length <= 80)
+    .map(p => ({
+      id: p.id,
+      score: Number.isFinite(Number(p.score)) ? Math.trunc(Number(p.score)) : 0,
+      correctAnswers: Math.max(0, Math.trunc(Number(p.correctCount) || 0)),
+      roundsPlayed: Math.max(0, Math.trunc(Number(p.roundsPlayed) || 0))
+    }));
+}
+
+export async function persistCompletedGame(db, room) {
+  if (!db || !room || room.status !== "finished" || !room.code) {
+    return { persisted: false, reason: "NOT_COMPLETED" };
+  }
+
+  const allPlayers = normalizePlayers(room.players);
+  if (!allPlayers.length) return { persisted: false, reason: "NO_PLAYERS" };
+
+  const ids = allPlayers.map(p => p.id);
+  const placeholders = ids.map((_, i) => `?${i + 1}`).join(",");
+  const known = await db.prepare(
+    `SELECT id FROM players WHERE id IN (${placeholders})`
+  ).bind(...ids).all();
+  const knownIds = new Set((known.results || []).map(row => row.id));
+  const players = allPlayers.filter(p => knownIds.has(p.id));
+  if (!players.length) return { persisted: false, reason: "NO_PERSISTENT_PLAYERS" };
+
+  const gameId = `room:${room.code}:${room.createdAt}`;
+  const finishedAt = new Date(room.updatedAt || Date.now()).toISOString();
+  const mode = String(room.mode || "unknown").slice(0, 40);
+  const hostId = knownIds.has(room.hostPlayerId) ? room.hostPlayerId : null;
+  const ordered = [...players].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const placements = new Map(ordered.map((p, i) => [p.id, i + 1]));
+  const winnerScore = ordered[0]?.score ?? null;
+  const winners = winnerScore === null ? [] : ordered.filter(p => p.score === winnerScore);
+  const winnerIds = new Set(winners.map(p => p.id));
+
+  const statements = [
+    db.prepare(`INSERT OR IGNORE INTO games
+      (id,room_code,host_player_id,status,mode,settings_json,started_at,finished_at)
+      VALUES (?1,?2,?3,'completed',?4,?5,?6,?7)`)
+      .bind(gameId, room.code, hostId, mode, JSON.stringify(room.settings || {}),
+        new Date(room.createdAt || Date.now()).toISOString(), finishedAt),
+    db.prepare("INSERT OR IGNORE INTO game_completion_events (game_id) VALUES (?1)").bind(gameId)
+  ];
+
+  for (const p of players) {
+    statements.push(db.prepare(`INSERT OR IGNORE INTO game_players
+      (game_id,player_id,placement,score,correct_answers,rounds_played)
+      VALUES (?1,?2,?3,?4,?5,?6)`)
+      .bind(gameId, p.id, placements.get(p.id), p.score, p.correctAnswers, p.roundsPlayed));
+  }
+
+  // These updates run only for the transaction that first creates the ledger row.
+  // The final ledger delete/reinsert guard below is avoided: a unique event row
+  // is inserted with a pending marker in migration 0003's extended schema.
+  for (const p of players) {
+    statements.push(db.prepare(`INSERT INTO player_stats
+      (player_id,games_played,games_won,total_points,best_score,current_streak,best_streak)
+      SELECT ?1,1,?2,?3,?4,?5,?5
+      WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?6 AND applied_at IS NULL)
+      ON CONFLICT(player_id) DO UPDATE SET
+        games_played=games_played+1,
+        games_won=games_won+excluded.games_won,
+        total_points=total_points+excluded.total_points,
+        best_score=MAX(best_score,excluded.best_score),
+        current_streak=CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END,
+        best_streak=MAX(best_streak,CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END),
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+      .bind(p.id, winnerIds.has(p.id) ? 1 : 0, p.score, p.score,
+        winnerIds.has(p.id) ? 1 : 0, gameId));
+  }
+
+  statements.push(db.prepare(`UPDATE game_completion_events
+    SET applied_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE game_id=?1 AND applied_at IS NULL`).bind(gameId));
+
+  await db.batch(statements);
+  return { persisted: true, gameId, players: players.length };
+}
