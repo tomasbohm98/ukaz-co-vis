@@ -53,7 +53,7 @@ function mapStats(row, categories, rivalries) {
 export async function handleStatsRequest(req, env) {
   const url = new URL(req.url);
   if (!url.pathname.startsWith("/api/stats/")) return null;
-  if (req.method !== "GET") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
+  if (req.method !== "GET" && !(url.pathname === "/api/stats/map" && req.method === "POST")) return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
   const player = await currentPlayer(req, env);
   if (!player) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
 
