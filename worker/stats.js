@@ -35,8 +35,13 @@ function mapStats(row, categories, rivalries) {
     gamesPlayed: row.games_played || 0,
     bestScore: row.best_score || 0,
     totalScore: row.total_points || 0,
-    totalCorrect: 0,
-    totalSabotagesUsed: 0,
+    totalCorrect: row.total_correct || 0,
+    totalSabotagesUsed: row.total_sabotages_used || 0,
+    mapGamesPlayed: row.map_games_played || 0,
+    mapBestPoints: row.map_best_points || 0,
+    mapBestHits: row.map_best_hits || 0,
+    mapTotalHits: row.map_total_hits || 0,
+    mapTotalPoints: row.map_total_points || 0,
     wins: row.games_won || 0,
     bestStreakEver: row.best_streak || 0,
     categoryCounts,
@@ -55,7 +60,9 @@ export async function handleStatsRequest(req, env) {
   if (url.pathname === "/api/stats/me") {
     const row = await env.DB.prepare(`
       SELECT p.display_name, s.games_played, s.games_won, s.total_points,
-             s.best_score, s.best_streak, s.updated_at
+             s.best_score, s.best_streak, s.total_correct, s.total_sabotages_used,
+             s.map_games_played, s.map_best_points, s.map_best_hits,
+             s.map_total_hits, s.map_total_points, s.updated_at
       FROM players p LEFT JOIN player_stats s ON s.player_id = p.id
       WHERE p.id = ?1 LIMIT 1
     `).bind(player.playerId).first();
