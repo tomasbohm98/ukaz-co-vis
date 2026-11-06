@@ -18,11 +18,15 @@ Online multiplayer quiz and party game.
 - `content/` — question bank, categories and game content.
 - `tests/` — automated tests.
 - `docs/` — architecture, setup and release notes.
-- `recovery/` — clearly labelled recovery snapshots and migration material; never assume these are the currently deployed source.
+- `recovery/` and `backups/` — offline recovery snapshots and historical migration material; never deploy them as active code.
 
 ## Current status
 
-The active frontend no longer loads the Firebase SDK, Firebase configuration, or the generic database-compatibility client. The recovered classic quiz and online-map flows now use explicit Worker/Durable Object room APIs for room creation, joining, session metadata, player state and reactions. Classic quiz scoring and answer evaluation are still client-side, so production deployment remains blocked until those rules are moved into authoritative Worker actions and the migration is verified.
+The active application has no Firebase SDK, Firebase configuration, Firebase-compatible database client or legacy Realtime Database Worker. The old generic database bridge and its Wrangler configuration, tests and retired deployment scripts have been removed. The game UI uses explicit Worker/Durable Object APIs for room lifecycle, session state, player state and custom questions.
+
+One offline conversion utility remains intentionally: `scripts/firebase-d1-import.mjs` converts a user-supplied Firebase export into reviewed SQL for D1. It does not connect to Firebase or Cloudflare. Keep it until the historical statistics export has been imported and reconciled. Archived original UI/recovery files are retained offline as rollback evidence and are not part of the runtime.
+
+Classic quiz scoring and answer evaluation are still client-side, so production deployment remains blocked until those rules are moved into authoritative Worker actions and the migration is verified.
 
 See [docs/current-status.md](docs/current-status.md) and [docs/architecture.md](docs/architecture.md).
 
@@ -32,6 +36,4 @@ Never commit API keys, Cloudflare tokens, runner credentials, historical backend
 
 ## Windows quick setup
 
-For the current isolated development branch, see [Windows PC setup](docs/STAGING-TESTING-CS.md). The one-command preparation script is `scripts/Pripravit-PC-a-D1.ps1`. It checks the local tools, gets the branch and prepares the staging D1 schema. It does not deploy production or change the historical data source.
-
-`scripts/Deploy-Staging.ps1` is intentionally disabled. Do not deploy the transitional database Worker. The game Worker and frontend must complete their explicit API integration before staging deployment.
+For the current isolated development branch, see [Windows PC setup](docs/STAGING-TESTING-CS.md). The one-command preparation script is `scripts/Pripravit-PC-a-D1.ps1`. It checks local tools and prepares the staging D1 schema; it does not deploy production or change historical source data.
