@@ -9,7 +9,7 @@
  * without a D1 identity are intentionally omitted rather than creating
  * unlinked or unverifiable profiles.
  */
-function normalizePlayers(players) {
+function normalizePlayers(players, totalRounds = 0) {
   if (!Array.isArray(players)) return [];
   return players
     .filter(p => p && typeof p.id === "string" && p.id.length <= 80)
@@ -17,7 +17,7 @@ function normalizePlayers(players) {
       id: p.id,
       score: Number.isFinite(Number(p.score)) ? Math.trunc(Number(p.score)) : 0,
       correctAnswers: Math.max(0, Math.trunc(Number(p.correctCount) || 0)),
-      roundsPlayed: Math.max(0, Math.trunc(Number(p.roundsPlayed) || 0))
+      roundsPlayed: Math.max(0, Math.trunc(Number(p.roundsPlayed) || Number(totalRounds) || 0))
     }));
 }
 
@@ -26,7 +26,7 @@ export async function persistCompletedGame(db, room) {
     return { persisted: false, reason: "NOT_COMPLETED" };
   }
 
-  const allPlayers = normalizePlayers(room.players);
+  const allPlayers = normalizePlayers(room.players, room.round);
   if (!allPlayers.length) return { persisted: false, reason: "NO_PLAYERS" };
 
   const ids = allPlayers.map(p => p.id);
