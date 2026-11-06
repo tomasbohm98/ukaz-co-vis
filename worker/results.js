@@ -64,6 +64,28 @@ export async function persistCompletedGame(db, room) {
       .bind(gameId, p.id, placements.get(p.id), p.score, p.correctAnswers, p.roundsPlayed));
   }
 
+  for (let i = 0; i < players.length; i++) {
+    for (let j = i + 1; j < players.length; j++) {
+      const a = players[i], b = players[j];
+      const low = a.id < b.id ? a : b;
+      const high = a.id < b.id ? b : a;
+      const lowWins = low.score > high.score ? 1 : 0;
+      const highWins = high.score > low.score ? 1 : 0;
+      const draws = low.score === high.score ? 1 : 0;
+      statements.push(db.prepare(`INSERT INTO rivalries
+        (player_low_id,player_high_id,games_together,low_wins,high_wins,draws)
+        SELECT ?1,?2,1,?3,?4,?5
+        WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?6 AND applied_at IS NULL)
+        ON CONFLICT(player_low_id,player_high_id) DO UPDATE SET
+          games_together=games_together+1,
+          low_wins=low_wins+excluded.low_wins,
+          high_wins=high_wins+excluded.high_wins,
+          draws=draws+excluded.draws,
+          updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+        .bind(low.id, high.id, lowWins, highWins, draws, gameId));
+    }
+  }
+
   // These updates run only for the transaction that first creates the ledger row.
   // The final ledger delete/reinsert guard below is avoided: a unique event row
   // is inserted with a pending marker in migration 0003's extended schema.
