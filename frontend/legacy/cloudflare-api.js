@@ -82,6 +82,8 @@
       async heartbeat(){return api.room.action("heartbeat");},
       async leave(){return api.room.action("leave");},
       async kick(playerId){return api.room.action("kick",{playerId});},
+      async setHazard(round,target,data={}){return api.room.action("set-hazard",{round,target,hazardType:data.type});},
+      async hazards(){const state=await api.room.state();return state.hazards||[];},
       async setRisk(stake){return api.room.action("set-risk",{stake});},
       async activatePower(){return api.room.action("activate-power");},
       watch(callback,{interval=900,code=roomCode}={}){
