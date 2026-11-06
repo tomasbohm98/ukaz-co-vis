@@ -2526,7 +2526,9 @@ el('go-solo').addEventListener('click', ()=> showScreen('solo-create-screen'));
 async function createRoom(){
   if(!cloudflareReady) return;
   isHost = true; soloHostMode = false;
-  roomCode = genCode();
+  myName = (myName || localStorage.getItem('ukazCoNevisPlayerName') || 'Moderátor').trim();
+  const created = await window.ukazCloudflareAPI.createRoom(myName);
+  roomCode = created.roomCode; myId = created.playerId;
   phase='lobby'; round=0; h_usedQuestionKeys=[]; h_lastCategory=null; h_createdAt=Date.now();
   await setMeta(roomCode, buildMetaFromLocals());
   el('host-code-display').textContent = roomCode;
@@ -2563,11 +2565,11 @@ el('solo-create-confirm').addEventListener('click', async ()=>{
   el('solo-create-confirm').disabled = true;
 
   isHost = true; soloHostMode = true;
-  roomCode = genCode();
+  myName = name;
+  const created = await window.ukazCloudflareAPI.createRoom(name);
+  roomCode = created.roomCode; myId = created.playerId;
   phase='lobby'; round=0; h_usedQuestionKeys=[]; h_lastCategory=null; h_createdAt=Date.now();
   await setMeta(roomCode, buildMetaFromLocals());
-
-  myName = name;
   const myStats = await fetchStatsFor(name);
   const mySabotageReward = getAchievementsFor(myStats).find(a=>a.reward.type==='sabotage');
   me = { id:myId, name, avatar:selectedAvatar, score:0, streak:0, bestStreak:0,
@@ -2628,7 +2630,7 @@ el('join-confirm').addEventListener('click', async ()=>{
   const name = el('join-name-input').value.trim();
   const errEl = el('join-error');
   errEl.textContent = '';
-  if(!code || code.length!==4){ errEl.textContent = 'Zadej platný 4znakový kód.'; return; }
+  if(!code || code.length!==6){ errEl.textContent = 'Zadej platný 4znakový kód.'; return; }
   if(!name){ errEl.textContent = 'Zadej prosím jméno.'; return; }
 
   el('join-confirm').disabled = true;
@@ -2644,7 +2646,8 @@ el('join-confirm').addEventListener('click', async ()=>{
 });
 
 async function enterRoomAsPlayer(code, name, avatar){
-  myName = name; roomCode = code; isHost = false;
+  const joined = await window.ukazCloudflareAPI.joinRoom(code,name);
+  myName = name; roomCode = code; myId = joined.playerId; isHost = false;
   const myStats = await fetchStatsFor(name);
   const mySabotageReward = getAchievementsFor(myStats).find(a=>a.reward.type==='sabotage');
   me = { id:myId, name, avatar, score:0, streak:0, bestStreak:0,
@@ -4024,7 +4027,7 @@ el('map-online-join-btn').addEventListener('click', async () => {
   const name = el('map-online-joinname-input').value.trim();
   const errEl = el('map-online-join-error');
   errEl.textContent = '';
-  if (!code || code.length !== 4) { errEl.textContent = 'Zadej platný 4znakový kód.'; return; }
+  if (!code || code.length !== 6) { errEl.textContent = 'Zadej platný 4znakový kód.'; return; }
   if (!name) { errEl.textContent = 'Zadej své jméno.'; return; }
 
   el('map-online-join-btn').disabled = true;
