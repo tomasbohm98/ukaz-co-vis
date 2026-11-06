@@ -38,6 +38,7 @@
     async health(){return request("/api/health",{token:null});},
     async createRoom(name,mode="quiz",settings={}){
       const identity=await ensureIdentity();
+      await api.profile.update({displayName:name});
       const created=await request("/api/rooms",{method:"POST",body:{name},token:identity});
       setRoom(created.roomCode,created.hostToken);
       if(mode!=="quiz")await api.room.action("start",{mode,settings});
@@ -45,6 +46,7 @@
     },
     async joinRoom(code,name){
       const identity=await ensureIdentity();
+      await api.profile.update({displayName:name});
       const joined=await request("/api/rooms/"+encodeURIComponent(code)+"/join",{method:"POST",body:{name},token:identity});
       setRoom(code,joined.playerToken);
       return joined;
@@ -54,6 +56,10 @@
     get roomCode(){return roomCode;},
     async statsMe(){const identity=await ensureIdentity();return request("/api/stats/me",{token:identity});},
     async leaderboard(limit=20){const identity=await ensureIdentity();return request("/api/stats/leaderboard?limit="+encodeURIComponent(limit),{token:identity});},
+    profile:{
+      async me(){const identity=await ensureIdentity();return request("/api/profile/me",{token:identity});},
+      async update(profile){const identity=await ensureIdentity();return request("/api/profile/me",{method:"PATCH",body:profile,token:identity});}
+    },
     room:{
       async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state");},
       async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra}});},
