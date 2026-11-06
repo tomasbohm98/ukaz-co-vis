@@ -22,7 +22,7 @@ Online multiplayer quiz and party game.
 
 ## Current status
 
-The active frontend no longer loads the Firebase SDK or Firebase configuration. Its recovered game UI still uses a temporary Cloudflare database-compatibility client in several places; these calls must be migrated to explicit Worker/Durable Object actions before that bridge can be removed. Production deployment remains blocked until the migration and final integration verification are complete.
+The active frontend no longer loads the Firebase SDK, Firebase configuration, or the generic database-compatibility client. The recovered classic quiz and online-map flows now use explicit Worker/Durable Object room APIs for room creation, joining, session metadata, player state and reactions. Classic quiz scoring and answer evaluation are still client-side, so production deployment remains blocked until those rules are moved into authoritative Worker actions and the migration is verified.
 
 See [docs/current-status.md](docs/current-status.md) and [docs/architecture.md](docs/architecture.md).
 
