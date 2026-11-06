@@ -59,5 +59,5 @@ test("completed-game persistence binds the completion ledger ID at the correct S
   assert.equal(stats.args.length, 12);
   assert.equal(stats.args[6], 2);
   assert.equal(stats.args[11], result.gameId);
-  assert.match(stats.sql, /total_sabotages_used=total_sabotages_used\\+excluded.total_sabotages_used/);
+  assert.match(stats.sql, /total_sabotages_used=total_sabotages_used\+excluded.total_sabotages_used/);
 });
