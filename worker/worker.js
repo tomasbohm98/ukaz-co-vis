@@ -13,6 +13,7 @@ import { persistCompletedGame } from "./results.js";
 import { handleStatsRequest } from "./stats.js";
 import { QUESTIONS_BY_CAT, ANAGRAM_PROMPTS, MAP_PLACES_DB } from "./content.js";
 import { handleCustomQuestionRequest } from "./custom-questions.js";
+import { handleProfileRequest } from "./profile.js";
 
 const API_VERSION = "1.1.0";
 const MAX_PLAYERS = 20;
@@ -34,6 +35,7 @@ async function route(req,env){const u=new URL(req.url);if(req.method==="OPTIONS"
  if(u.pathname==="/api/version")return json({ok:true,apiVersion:API_VERSION});
  if(u.pathname==="/api/rooms"&&req.method==="POST"){const ip=req.headers.get("CF-Connecting-IP")||"unknown";const limiter=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName("rate:create:"+ip));const limited=await limiter.fetch("https://room/limit",{method:"POST"});if(limited.status===429)return json({ok:false,error:"RATE_LIMITED"},429);const b=await bodyJson(req);if(!b)return json({ok:false,error:"INVALID_JSON"},400);const name=cleanName(b.name||"Moderátor");const identityToken=(req.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||null;let playerId=null;if(identityToken){if(!env.DB)return json({ok:false,error:"IDENTITY_STORAGE_UNAVAILABLE"},503);const identity=await findIdentityByToken(env.DB,identityToken);if(!identity)return json({ok:false,error:"INVALID_IDENTITY"},401);playerId=identity.playerId;}for(let i=0;i<5;i++){const code=randomCode(),stub=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(code));const r=await stub.fetch("https://room/create",{method:"POST",body:JSON.stringify({code,name,playerId})});if(r.status!==409)return new Response(r.body,{status:r.status,headers:JSON_HEADERS})}return json({ok:false,error:"ROOM_CODE_ALLOCATION_FAILED"},503)}
  const m=u.pathname.match(/^\/api\/rooms\/([A-Z0-9]{6})(?:\/(join|state|action))?$/);if(m){const [,code,action]=m;const stub=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(code));if(action==="join"&&req.method==="POST"){const b=await bodyJson(req);if(!b)return json({ok:false,error:"INVALID_JSON"},400);const identityToken=(req.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||null;let playerId=null;if(identityToken){if(!env.DB)return json({ok:false,error:"IDENTITY_STORAGE_UNAVAILABLE"},503);const identity=await findIdentityByToken(env.DB,identityToken);if(!identity)return json({ok:false,error:"INVALID_IDENTITY"},401);playerId=identity.playerId;}return stub.fetch(new Request("https://room/join",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...b,playerId})}));}if((!action||action==="state")&&req.method==="GET")return stub.fetch(new Request("https://room/state",req));if(action==="action"&&req.method==="POST")return stub.fetch(new Request("https://room/action",req))}
+ const profileResponse=await handleProfileRequest(req,env);if(profileResponse)return profileResponse;
  const customQuestionResponse=await handleCustomQuestionRequest(req,env);if(customQuestionResponse)return customQuestionResponse;
  const statsResponse=await handleStatsRequest(req,env);if(statsResponse)return statsResponse;
  return json({ok:false,error:"NOT_FOUND"},404)}
