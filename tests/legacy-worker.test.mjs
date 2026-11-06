@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import Worker,{LegacyDatabase} from "../legacy-worker.js";
+import Worker,{LegacyDatabase} from "../worker/legacy-worker.js";
 function makeDO(){
  const values=new Map();let alarmAt=null;
  const storage={get:async k=>values.get(k),put:async(k,v)=>values.set(k,structuredClone(v)),setAlarm:async t=>{alarmAt=t},deleteAll:async()=>values.clear()};
