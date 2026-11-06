@@ -13,7 +13,7 @@ Tento dokument se týká pouze jednorázového převodu historických dat. Fireb
 
 - [x] Firebase SDK a konfigurace odstraněny z aktivního HTML.
 - [x] Starý importer do dočasné kompatibilní databáze deaktivován; originál archivován v `backups/legacy/`.
-- [ ] Frontend kompletně převeden z `db.ref()` na herní API.
+- [ ] Frontend kompletně převeden z 55 výrazů `db.ref()` na herní API; poté odstranit kompatibilního klienta a starý DB Worker.
 - [ ] D1 schéma a moduly pro profily, výsledky, statistiky a vlastní otázky sjednoceny a ověřeny.
 - [ ] Připraven přímý Firebase → D1 importer s přesným mapováním zdrojových dat.
 - [ ] Proveden dry-run a kontrola počtů, typů, duplicit a chybových záznamů.
