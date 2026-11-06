@@ -75,8 +75,8 @@ test("risk stake is deducted from score on a wrong answer", async () => {
   assert.equal(result.result.result.results[0].gained,-100); assert.equal(p.score,150); assert.equal(p.riskStake,0);
 });
 test("map guess validates coordinates and prevents a second guess in the same round", async () => {
-  const {room}=makeRoom(), p=player();
-  const r=state({mode:"blind_map",mapTarget:{name:"Target",coords:[50,14]},guesses:[]});
+  const {room}=makeRoom(), p=player(), other=player("p2");
+  const r=state({mode:"blind_map",players:[p,other],mapTarget:{name:"Target",coords:[50,14]},guesses:[]});
   const invalid=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:95,lng:14});
   assert.equal(invalid.error,"INVALID_COORDINATES");
   const first=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
