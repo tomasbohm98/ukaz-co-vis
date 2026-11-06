@@ -61,6 +61,25 @@
       async me(){const identity=await ensureIdentity();return request("/api/profile/me",{token:identity});},
       async update(profile){const identity=await ensureIdentity();return request("/api/profile/me",{method:"PATCH",body:profile,token:identity});}
     },
+    customQuestions:{
+      async list(category){
+        const identity=await ensureIdentity();
+        const query=category?"?category="+encodeURIComponent(category):"";
+        return request("/api/custom-questions"+query,{token:identity});
+      },
+      async create(question){
+        const identity=await ensureIdentity();
+        return request("/api/custom-questions",{method:"POST",body:question,token:identity});
+      },
+      async update(id,question){
+        const identity=await ensureIdentity();
+        return request("/api/custom-questions/"+encodeURIComponent(id),{method:"PUT",body:question,token:identity});
+      },
+      async remove(id){
+        const identity=await ensureIdentity();
+        return request("/api/custom-questions/"+encodeURIComponent(id),{method:"DELETE",token:identity});
+      }
+    },
     room:{
       async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state");},
       async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra}});},
