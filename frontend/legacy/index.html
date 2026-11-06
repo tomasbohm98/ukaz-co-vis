@@ -12,8 +12,8 @@
 <link rel="manifest" id="pwa-manifest-link">
 <link rel="apple-touch-icon" id="pwa-apple-icon">
 
-<script>window.UKAZ_LEGACY_DB_URL="__LEGACY_DB_URL__";</script>
-<script src="./legacy-firebase-bridge.js"></script>
+<script>window.UKAZ_CLOUDFLARE_DB_URL="__CLOUDFLARE_DB_URL__";</script>
+<script src="./cloudflare-db-client.js"></script>
 <script src="./vendor/qrcode-generator/qrcode.js"></script>
 
 <style>
@@ -615,7 +615,7 @@ html, body { width:100%; min-width:320px; min-height:100%; }
   <button type="button" class="sound-toggle-btn" id="sound-toggle-btn">🔊</button>
   <div class="setup-warning" id="setup-warning" style="display:none;">
     <div class="brand-eyebrow">Chybí nastavení</div>
-    <h2 style="font-family:'Anton',sans-serif; font-size:22px; margin:6px 0;">Doplň Firebase config</h2>
+    <h2 style="font-family:'Anton',sans-serif; font-size:22px; margin:6px 0;">Nastav Cloudflare server</h2>
   </div>
 
   <!-- HOME -->
@@ -1253,25 +1253,14 @@ document.querySelectorAll('.app-logo-img').forEach(img=>{ img.src = LOGO_DATA_UR
 })();
 
 /* ============================================================
-   FIREBASE CONFIG
+   Cloudflare CONFIG
    ============================================================ */
-const firebaseConfig = {
-  apiKey: "AIzaSyBrQun6FNpJLr1tR7OjrTtBE9rH6Xf2iKs",
-  authDomain: "kviz-online-690a3.firebaseapp.com",
-  databaseURL: "https://kviz-online-690a3-default-rtdb.firebaseio.com",
-  projectId: "kviz-online-690a3",
-  storageBucket: "kviz-online-690a3.firebasestorage.app",
-  messagingSenderId: "113839097984",
-  appId: "1:113839097984:web:2afb483d36a1dc5195fe65"
-};
-
 let db = null;
-let firebaseReady = false;
+let cloudflareReady = false;
 try{
-  if(!firebaseConfig.apiKey || firebaseConfig.apiKey === "VLOŽ_SEM"){ throw new Error("Firebase config not filled in"); }
-  firebase.initializeApp(firebaseConfig);
-  db = firebase.database();
-  firebaseReady = true;
+  db = window.ukazCloudflareDatabase;
+  cloudflareReady = !!db;
+  if(!cloudflareReady) throw new Error("Cloudflare database client is not available");
 }catch(e){
   document.getElementById('setup-warning').style.display = 'flex';
 }
@@ -2135,7 +2124,7 @@ function computeBadges(players, preFinalSnapshot){
   return badges;
 }
 
-/* ---------------- FIREBASE HELPERS ---------------- */
+/* ---------------- Cloudflare HELPERS ---------------- */
 async function setMeta(code, meta){ await db.ref(`rooms/${code}/meta`).set(meta); }
 async function getMetaOnce(code){ const snap = await db.ref(`rooms/${code}/meta`).get(); return snap.exists() ? snap.val() : null; }
 let isKicked = false;
@@ -2241,7 +2230,7 @@ const screens = ['home-screen','join-screen','host-lobby-screen','player-lobby-s
 function showScreen(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); const target=el(id); if(target) target.classList.add('active'); }
 document.querySelectorAll('.back-link').forEach(b=>{ b.addEventListener('click', ()=>{ stopListeners(); showScreen(b.dataset.back); }); });
 
-if(firebaseReady){
+if(cloudflareReady){
   db.ref('.info/connected').on('value', snap=>{
     const badge = el('conn-badge');
     if(snap.val()===true){ badge.textContent='● online'; badge.className='conn-badge ok'; }
@@ -2267,7 +2256,7 @@ buildAvatarPickerFor('avatar-picker');
 buildAvatarPickerFor('solo-avatar-picker');
 
 async function applyUnlockedAvatars(name, containerId){
-  if(!firebaseReady || !name || !name.trim()) return;
+  if(!cloudflareReady || !name || !name.trim()) return;
   const stats = await fetchStatsFor(name.trim());
   const unlocked = getAchievementsFor(stats).filter(a=>a.reward.type==='avatar');
   if(!unlocked.length) return;
@@ -2455,13 +2444,13 @@ el('gm-map').addEventListener('click', () => {
   showScreen('map-mode-select-screen');
 });
 el('gm-badges').addEventListener('click', () => {
-  if (!firebaseReady) return;
+  if (!cloudflareReady) return;
   showScreen('badges-screen');
 });
 
 el('go-join').addEventListener('click', ()=> showScreen('join-screen'));
-el('go-hof').addEventListener('click', ()=>{ if(!firebaseReady) return; showScreen('hof-screen'); loadHallOfFame(); });
-el('go-badges').addEventListener('click', ()=>{ if(!firebaseReady) return; showScreen('badges-screen'); });
+el('go-hof').addEventListener('click', ()=>{ if(!cloudflareReady) return; showScreen('hof-screen'); loadHallOfFame(); });
+el('go-badges').addEventListener('click', ()=>{ if(!cloudflareReady) return; showScreen('badges-screen'); });
 el('badges-load-btn').addEventListener('click', loadMyBadges);
 el('badges-name-input').addEventListener('keydown', e=>{ if(e.key==='Enter') loadMyBadges(); });
 
@@ -2567,7 +2556,7 @@ el('go-solo').addEventListener('click', ()=> showScreen('solo-create-screen'));
 
 /* ---------------- CREATE ROOM (host) ---------------- */
 async function createRoom(){
-  if(!firebaseReady) return;
+  if(!cloudflareReady) return;
   isHost = true; soloHostMode = false;
   roomCode = genCode();
   phase='lobby'; round=0; h_usedQuestionKeys=[]; h_lastCategory=null; h_createdAt=Date.now();
@@ -2598,7 +2587,7 @@ async function startRematch(){
 }
 
 el('solo-create-confirm').addEventListener('click', async ()=>{
-  if(!firebaseReady) return;
+  if(!cloudflareReady) return;
   const name = el('solo-name-input').value.trim();
   const errEl = el('solo-error');
   errEl.textContent = '';
@@ -2666,7 +2655,7 @@ function buildMetaFromLocals(){
 
 /* ---------------- JOIN ROOM (player) ---------------- */
 el('join-confirm').addEventListener('click', async ()=>{
-  if(!firebaseReady) return;
+  if(!cloudflareReady) return;
   const code = el('join-code-input').value.trim().toUpperCase();
   const name = el('join-name-input').value.trim();
   const errEl = el('join-error');
@@ -3705,7 +3694,7 @@ function getMapPool() {
 }
 
 async function updateMapPlayerStats(name, hits, points, catName) {
-  if (!firebaseReady || !name || !name.trim()) return null;
+  if (!cloudflareReady || !name || !name.trim()) return null;
   try {
     const nameKey = sanitizeNameKey(name);
     const ref = db.ref(`playerStats/${nameKey}`);
@@ -3940,7 +3929,7 @@ async function showMapEndScreen() {
   el('map-final-feedback').textContent = feedback;
 
   const infoEl = el('map-final-info');
-  if (firebaseReady && mapPlayerName && mapPlayerName.trim()) {
+  if (cloudflareReady && mapPlayerName && mapPlayerName.trim()) {
     infoEl.innerHTML = `<span class="waiting-pulse" style="justify-content:center;"><span class="pulse-dot"></span>Ukládám do Síně slávy...</span>`;
     const res = await updateMapPlayerStats(mapPlayerName, mapScore, mapPoints, mapSelectedCategory);
     if (res) {
@@ -4021,7 +4010,7 @@ document.querySelectorAll('#map-online-cat-picker .map-cat-btn').forEach(btn => 
 });
 
 el('map-online-create-btn').addEventListener('click', async () => {
-  if (!firebaseReady) return;
+  if (!cloudflareReady) return;
   const name = el('map-online-name-input').value.trim();
   const errEl = el('map-online-create-error');
   errEl.textContent = '';
@@ -4080,7 +4069,7 @@ el('map-online-create-btn').addEventListener('click', async () => {
 });
 
 el('map-online-join-btn').addEventListener('click', async () => {
-  if (!firebaseReady) return;
+  if (!cloudflareReady) return;
   const code = el('map-online-code-input').value.trim().toUpperCase();
   const name = el('map-online-joinname-input').value.trim();
   const errEl = el('map-online-join-error');
@@ -4318,7 +4307,7 @@ function applyMapOnlineReveal(m) {
     return { ...p, distKm, roundPts };
   }).sort((a,b) => b.roundPts - a.roundPts);
 
-  // Update scores in firebase for each player
+  // Update scores in Cloudflare for each player
   results.forEach(async r => {
     if (r.id === myId) {
       me.score = (me.score || 0) + r.roundPts;
@@ -4464,7 +4453,7 @@ const voteCancelBtn=el('cv-host-cancel');
 if(voteCancelBtn) voteCancelBtn.addEventListener('click',()=>finalizeCategoryVote(true));
 
 /* ============================================================
-   ONLINE KRESLENÍ — samostatná disciplína přes Firebase Realtime DB
+   ONLINE KRESLENÍ — samostatná disciplína přes Cloudflare Realtime DB
    ============================================================ */
 const DRAW_PROMPTS = [
   'Pražský hrad','Karlův most','Ještěd','Říp','Sněžka','Vltava','Labe','Brno','Ostrava','Český lev',
@@ -4598,7 +4587,7 @@ function drawAttachListeners(){
   drawGuessesRef.on('value',snap=>{drawGuessesCache=snap.val()||{};drawRenderGuesses();});
 }
 async function drawCreateRoom(){
-  if(!firebaseReady){drawSetStatus('draw-setup-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}
+  if(!cloudflareReady){drawSetStatus('draw-setup-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}
   const name=el('draw-name-input').value.trim();if(!name){drawSetStatus('draw-setup-error','Nejdřív zadej své jméno.');return;}
   const btn=el('draw-create-btn');btn.disabled=true;drawSetStatus('draw-setup-error','Vytvářím místnost…');
   try{
@@ -4614,7 +4603,7 @@ async function drawCreateRoom(){
   finally{btn.disabled=false;}
 }
 async function drawJoinRoom(){
-  if(!firebaseReady){drawSetStatus('draw-join-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}
+  if(!cloudflareReady){drawSetStatus('draw-join-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}
   const code=el('draw-join-code').value.trim().toUpperCase(),name=el('draw-join-name').value.trim();
   if(!/^[A-HJ-NP-Z2-9]{4}$/.test(code)){drawSetStatus('draw-join-error','Zadej platný čtyřmístný kód.');return;}
   if(!name){drawSetStatus('draw-join-error','Nejdřív zadej své jméno.');return;}
@@ -4677,7 +4666,7 @@ el('draw-host-end-btn').addEventListener('click',drawEndRound);el('draw-next-btn
 el('draw-guess-form').addEventListener('submit',ev=>{ev.preventDefault();drawSubmitGuess(el('draw-guess-input').value);el('draw-guess-input').value='';});
 
 /* ============================================================
-   ONLINE PŘESMYČKY — samostatná party disciplína přes Firebase
+   ONLINE PŘESMYČKY — samostatná party disciplína přes Cloudflare
    ============================================================ */
 const ANAGRAM_PROMPTS = [
  {word:'Pražský hrad',cat:'České památky'}, {word:'Karlův most',cat:'České památky'}, {word:'Ještěd',cat:'České památky'},
@@ -4719,8 +4708,8 @@ function anaShowRoom(){if(!anaMeta)return;if(anaMeta.phase==='lobby'){el('ana-lo
 function anaRenderGuesses(){const lines=Object.values(anaGuessesCache||{}).sort((a,b)=>(a.at||0)-(b.at||0)).slice(-20);el('ana-guesses').innerHTML=lines.map(g=>`<div class="draw-guess-line"><strong>${anaEscape(g.name||'Hráč')}:</strong> ${anaEscape(g.text||'')}</div>`).join('');el('ana-guesses').scrollTop=el('ana-guesses').scrollHeight;}
 function anaStartTimer(){if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}const tick=()=>{if(!anaMeta||anaMeta.phase!=='playing'){el('ana-clock').textContent=anaMeta?.phase==='reveal'?'KONEC':'45 s';return;}const left=Math.max(0,Math.ceil(((anaMeta.endsAt||Date.now())-Date.now())/1000));el('ana-clock').textContent=`${left} s`;if(left<=0&&anaIsHost)db.ref(`${anaRoot()}/meta`).transaction(m=>{if(m&&m.phase==='playing'&&m.round===anaMeta.round){m.phase='reveal';m.winnerId=null;m.endedAt=Date.now();}return m;});};tick();anaTimerHandle=setInterval(tick,500);}
 function anaAttach(){anaDetach();anaMetaRef=db.ref(`${anaRoot()}/meta`);anaPlayersRef=db.ref(`${anaRoot()}/players`);anaGuessesRef=db.ref(`${anaRoot()}/guesses`);anaMetaRef.on('value',snap=>{anaMeta=snap.val();if(anaMeta)anaShowRoom();});anaPlayersRef.on('value',snap=>{anaPlayers=snap.val()||{};anaRenderPlayers();if(anaMeta)anaShowRoom();});anaGuessesRef.on('value',snap=>{anaGuessesCache=snap.val()||{};anaRenderGuesses();});}
-async function anaCreateRoom(){if(!firebaseReady){anaStatus('ana-setup-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}const name=el('ana-name-input').value.trim();if(!name){anaStatus('ana-setup-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-create-btn');btn.disabled=true;anaStatus('ana-setup-error','Vytvářím místnost…');try{anaReset();anaName=name;anaId=genId();anaIsHost=true;let code=genCode();for(let i=0;i<10&&(await db.ref(`rooms/${code}/meta`).get()).exists();i++)code=genCode();if((await db.ref(`rooms/${code}/meta`).get()).exists())throw new Error('Nelze vytvořit kód');anaCode=code;await db.ref(`rooms/${code}/meta`).set({gameMode:'anagram_online',phase:'lobby',createdAt:Date.now()});await db.ref(`${anaRoot()}/meta`).set({hostId:anaId,hostName:name,phase:'lobby',round:0,maxRounds:8,answer:null,scrambled:null,category:null,endsAt:null,scores:{},usedWords:[],createdAt:Date.now()});await db.ref(`${anaRoot()}/players/${anaId}`).set({name,joinedAt:Date.now()});el('ana-lobby-code').textContent=code;anaAttach();}catch(e){anaStatus('ana-setup-error','Místnost se nepodařilo vytvořit. Zkontroluj připojení.');anaReset();}finally{btn.disabled=false;}}
-async function anaJoinRoom(){if(!firebaseReady){anaStatus('ana-join-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}const code=el('ana-join-code').value.trim().toUpperCase(),name=el('ana-join-name').value.trim();if(!/^[A-HJ-NP-Z2-9]{4}$/.test(code)){anaStatus('ana-join-error','Zadej platný čtyřmístný kód.');return;}if(!name){anaStatus('ana-join-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-join-btn');btn.disabled=true;anaStatus('ana-join-error','Připojuji…');try{const snap=await db.ref(`rooms/${code}/meta`).get(),meta=snap.val();if(!meta||meta.gameMode!=='anagram_online'){anaStatus('ana-join-error','Místnost s přesmyčkami s tímto kódem neexistuje.');return;}const game=(await db.ref(`rooms/${code}/anagramGame/meta`).get()).val();if(!game||game.phase!=='lobby'){anaStatus('ana-join-error','Tato hra už začala. Požádej hostitele o novou místnost.');return;}anaReset();anaCode=code;anaName=name;anaId=genId();anaIsHost=false;await db.ref(`${anaRoot()}/players/${anaId}`).set({name,joinedAt:Date.now()});anaAttach();}catch(e){anaStatus('ana-join-error','Připojení se nezdařilo. Zkus to znovu.');}finally{btn.disabled=false;}}
+async function anaCreateRoom(){if(!cloudflareReady){anaStatus('ana-setup-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}const name=el('ana-name-input').value.trim();if(!name){anaStatus('ana-setup-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-create-btn');btn.disabled=true;anaStatus('ana-setup-error','Vytvářím místnost…');try{anaReset();anaName=name;anaId=genId();anaIsHost=true;let code=genCode();for(let i=0;i<10&&(await db.ref(`rooms/${code}/meta`).get()).exists();i++)code=genCode();if((await db.ref(`rooms/${code}/meta`).get()).exists())throw new Error('Nelze vytvořit kód');anaCode=code;await db.ref(`rooms/${code}/meta`).set({gameMode:'anagram_online',phase:'lobby',createdAt:Date.now()});await db.ref(`${anaRoot()}/meta`).set({hostId:anaId,hostName:name,phase:'lobby',round:0,maxRounds:8,answer:null,scrambled:null,category:null,endsAt:null,scores:{},usedWords:[],createdAt:Date.now()});await db.ref(`${anaRoot()}/players/${anaId}`).set({name,joinedAt:Date.now()});el('ana-lobby-code').textContent=code;anaAttach();}catch(e){anaStatus('ana-setup-error','Místnost se nepodařilo vytvořit. Zkontroluj připojení.');anaReset();}finally{btn.disabled=false;}}
+async function anaJoinRoom(){if(!cloudflareReady){anaStatus('ana-join-error','Online režim není dostupný — nepodařilo se připojit k databázi.');return;}const code=el('ana-join-code').value.trim().toUpperCase(),name=el('ana-join-name').value.trim();if(!/^[A-HJ-NP-Z2-9]{4}$/.test(code)){anaStatus('ana-join-error','Zadej platný čtyřmístný kód.');return;}if(!name){anaStatus('ana-join-error','Nejdřív zadej své jméno.');return;}const btn=el('ana-join-btn');btn.disabled=true;anaStatus('ana-join-error','Připojuji…');try{const snap=await db.ref(`rooms/${code}/meta`).get(),meta=snap.val();if(!meta||meta.gameMode!=='anagram_online'){anaStatus('ana-join-error','Místnost s přesmyčkami s tímto kódem neexistuje.');return;}const game=(await db.ref(`rooms/${code}/anagramGame/meta`).get()).val();if(!game||game.phase!=='lobby'){anaStatus('ana-join-error','Tato hra už začala. Požádej hostitele o novou místnost.');return;}anaReset();anaCode=code;anaName=name;anaId=genId();anaIsHost=false;await db.ref(`${anaRoot()}/players/${anaId}`).set({name,joinedAt:Date.now()});anaAttach();}catch(e){anaStatus('ana-join-error','Připojení se nezdařilo. Zkus to znovu.');}finally{btn.disabled=false;}}
 async function anaStartRound(){if(!anaIsHost||!anaCode||!anaMeta)return;if((anaMeta.round||0)>=8){await db.ref(`${anaRoot()}/meta`).update({phase:'end'});return;}const used=Array.isArray(anaMeta.usedWords)?anaMeta.usedWords:[];let pool=ANAGRAM_PROMPTS.filter(p=>!used.includes(p.word));if(!pool.length)pool=[...ANAGRAM_PROMPTS];const item=pool[Math.floor(Math.random()*pool.length)];const scrambled=anaMakeScramble(item.word);try{await db.ref(`${anaRoot()}/guesses`).remove();await db.ref(`${anaRoot()}/meta`).update({phase:'playing',round:(anaMeta.round||0)+1,answer:item.word,scrambled,category:item.cat,endsAt:Date.now()+45000,winnerId:null,winnerName:null,usedWords:[...used,item.word],startedAt:Date.now()});}catch(e){anaStatus('ana-result-message','Nepodařilo se spustit další kolo.');}}
 async function anaSubmitGuess(text){if(!anaCode||!anaMeta||anaMeta.phase!=='playing')return;const guess=text.trim();if(!guess)return;try{await db.ref(`${anaRoot()}/guesses`).push({name:anaName,id:anaId,text:guess,at:Date.now()});if(anaNormalize(guess)===anaNormalize(anaMeta.answer)){await db.ref(`${anaRoot()}/meta`).transaction(m=>{if(!m||m.phase!=='playing'||m.round!==anaMeta.round)return;m.phase='reveal';m.winnerId=anaId;m.winnerName=anaName;m.endedAt=Date.now();m.scores=m.scores||{};m.scores[anaId]=(Number(m.scores[anaId])||0)+100;m.scoredRound=m.round;return m;});el('ana-guess-input').value='';}else{el('ana-guess-feedback').textContent='To není ono. Zkus další tip!';el('ana-guess-input').select();}}catch(e){el('ana-guess-feedback').textContent='Tip se nepodařilo odeslat. Zkontroluj připojení.';}}
 async function anaEndRound(){if(!anaIsHost||!anaCode)return;await db.ref(`${anaRoot()}/meta`).transaction(m=>{if(m&&m.phase==='playing'){m.phase='reveal';m.winnerId=null;m.endedAt=Date.now();}return m;});}
