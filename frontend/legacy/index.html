@@ -4210,13 +4210,12 @@ async function submitMapOnlineGuess(lat, lng, timedOut = false) {
   feedbackCorrect();
 
   // Check if all players answered
-  const snap = await db.ref(`rooms/${codeToUse}/players`).get();
-  if (snap.exists()) {
-    const players = Object.values(snap.val());
-    if (mapOnlineHost && players.every(p => p.lastAnsweredRound === round)) {
-      clearInterval(mapOnlineTimerHandle);
-      await setMeta(codeToUse, { gameMode: 'map_online', phase: 'map_reveal', round, target: currentQuestionTarget || latestMetaTarget });
-    }
+  const roomState = await window.ukazCloudflareAPI.room.state(codeToUse);
+  const players = (roomState.players || []).filter(p => p.connected !== false)
+    .map(p => ({ ...p, ...(p.classicData || {}) }));
+  if (mapOnlineHost && players.length > 0 && players.every(p => p.lastAnsweredRound === round)) {
+    clearInterval(mapOnlineTimerHandle);
+    await setMeta(codeToUse, { gameMode: 'map_online', phase: 'map_reveal', round, target: currentQuestionTarget || latestMetaTarget });
   }
 }
 
