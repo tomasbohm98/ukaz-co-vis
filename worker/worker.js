@@ -2,9 +2,7 @@
  * API v1.1.0 | Workers + Durable Objects
  *
  * Cloudflare is the target and sole backend for the finished game.
- * The recovered frontend still uses a temporary database-compatibility client.
- * Migrate every remaining caller to explicit room/profile/content APIs before
- * removing that bridge and its isolated legacy Worker.
+ * The recovered classic frontend now uses explicit Durable Object room APIs for room creation, joining, metadata, player state and reactions. Classic scoring and question evaluation are still client-side and must be moved into authoritative Worker actions.
  * Do not restore or introduce Firebase SDKs, Firebase configuration, or a
  * generic Firebase-compatible key/value database as a permanent solution.
  */
