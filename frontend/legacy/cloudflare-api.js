@@ -1,0 +1,73 @@
+/* Explicit domain API for the legacy game UI. No Firebase-style paths or generic data writes. */
+(function(){
+  "use strict";
+  const API=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").replace(/\\/+$/,"");
+  const IDENTITY_KEY="ukaz-player-identity-v1";
+  let identityToken=null, roomToken=null, roomCode=null;
+  const subscriptions=new Map();
+
+  async function request(path,{method="GET",body,token=roomToken}={}){
+    if(!API)throw new Error("Chybí URL Cloudflare Workeru.");
+    const headers={Accept:"application/json"};
+    if(body!==undefined)headers["Content-Type"]="application/json";
+    if(token)headers.Authorization="Bearer "+token;
+    let response;
+    try{response=await fetch(API+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});}
+    catch(error){throw new Error("Nelze se spojit s herním serverem.");}
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||data.ok===false){const error=new Error(data.error||("HTTP "+response.status));error.code=data.error;error.status=response.status;throw error;}
+    return data;
+  }
+  async function ensureIdentity(){
+    if(identityToken)return identityToken;
+    let saved=null;try{saved=localStorage.getItem(IDENTITY_KEY)}catch{}
+    if(saved){
+      try{const resolved=await request("/api/identity",{method:"POST",token:saved});identityToken=resolved.identityToken;return identityToken;}
+      catch(error){if(!["INVALID_IDENTITY","UNAUTHORIZED"].includes(error.code))throw error;try{localStorage.removeItem(IDENTITY_KEY)}catch{}}
+    }
+    const created=await request("/api/identity",{method:"POST",token:null});
+    identityToken=created.identityToken;try{localStorage.setItem(IDENTITY_KEY,identityToken)}catch{}
+    return identityToken;
+  }
+  function setRoom(code,token){roomCode=code;roomToken=token;try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code,token}));}catch{}}
+  function restoreRoom(){try{const s=JSON.parse(sessionStorage.getItem("ukaz-room-session-v1")||"null");if(s&&s.code&&s.token)setRoom(s.code,s.token);}catch{}}
+  restoreRoom();
+
+  const api={
+    get connected(){return !!API;},
+    async health(){return request("/api/health",{token:null});},
+    async createRoom(name,mode="quiz",settings={}){
+      const identity=await ensureIdentity();
+      const created=await request("/api/rooms",{method:"POST",body:{name},token:identity});
+      setRoom(created.roomCode,created.hostToken);
+      if(mode!=="quiz")await api.room.action("start",{mode,settings});
+      return created;
+    },
+    async joinRoom(code,name){
+      const identity=await ensureIdentity();
+      const joined=await request("/api/rooms/"+encodeURIComponent(code)+"/join",{method:"POST",body:{name},token:identity});
+      setRoom(code,joined.playerToken);
+      return joined;
+    },
+    setRoom,
+    clearRoom(){roomCode=null;roomToken=null;try{sessionStorage.removeItem("ukaz-room-session-v1")}catch{}},
+    get roomCode(){return roomCode;},
+    async statsMe(){const identity=await ensureIdentity();return request("/api/stats/me",{token:identity});},
+    async leaderboard(limit=20){const identity=await ensureIdentity();return request("/api/stats/leaderboard?limit="+encodeURIComponent(limit),{token:identity});},
+    room:{
+      async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state");},
+      async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra}});},
+      watch(callback,{interval=900,code=roomCode}={}){
+        if(!code)throw new Error("Není vybraná herní místnost.");
+        const id=Symbol("room-watch");let stopped=false,busy=false,last="";
+        const poll=async()=>{if(stopped||busy)return;busy=true;try{const state=await api.room.state(code);const signature=JSON.stringify(state);if(signature!==last){last=signature;callback(state,null);}}catch(error){callback(null,error)}finally{busy=false;}};
+        poll();const timer=setInterval(poll,Math.max(400,interval));
+        const stop=()=>{if(stopped)return;stopped=true;clearInterval(timer);subscriptions.delete(id)};
+        subscriptions.set(id,stop);return stop;
+      },
+      stopAll(){for(const stop of [...subscriptions.values()])stop();}
+    }
+  };
+  window.ukazCloudflareAPI=api;
+  window.cloudflareReady=!!API;
+})();
