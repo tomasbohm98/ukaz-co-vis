@@ -356,3 +356,44 @@ test("blind-map round reveals only after every connected player has guessed", as
   assert.equal(r.phase,"reveal");
   assert.equal(r.lastMessage,"Všichni hráči odpověděli");
 });
+
+test("classic room metadata is a bounded host-only domain action", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");
+  const r=state({players:[host,guest],hostPlayerId:host.id});
+  const meta={phase:"question",round:2,currentQuestion:{q:"Question?",a:["A","B"],correct:1}};
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"classic-meta",meta})).error,"HOST_ONLY");
+  const saved=await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta});
+  assert.equal(saved.result.saved,true);
+  assert.deepEqual(r.classicMeta,meta);
+  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta:"bad"})).error,"INVALID_CLASSIC_META");
+  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta:{payload:"x".repeat(12001)}})).error,"CLASSIC_META_TOO_LARGE");
+});
+
+test("classic player state can only be written to the authenticated player's own record", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");
+  const r=state({players:[host,guest],hostPlayerId:host.id});
+  const saved=await room.act(r,{id:guest.id,role:"player"},{type:"classic-player",data:{name:"Guest",avatar:"🚀",score:125,lastAnsweredRound:1}});
+  assert.equal(saved.result.playerId,"guest");
+  assert.equal(guest.classicData.score,125);
+  assert.equal(host.classicData,undefined);
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"classic-player",data:{payload:"x".repeat(8001)}})).error,"CLASSIC_PLAYER_TOO_LARGE");
+});
+
+test("classic room preview is public but exposes only join phase and game mode", async () => {
+  const {room,values}=makeRoom();
+  values.set("room",state({classicMeta:{phase:"map_question",gameMode:"map_online",target:{name:"secret target"}}}));
+  const response=await room.fetch(new Request("https://room/preview"));
+  const body=await response.json();
+  assert.equal(response.status,200);
+  assert.deepEqual(body.classicMeta,{phase:"map_question",gameMode:"map_online"});
+  assert.equal(Object.hasOwn(body.classicMeta,"target"),false);
+});
+
+test("classic rooms reject joins after their lobby phase", async () => {
+  const {room,values}=makeRoom();
+  values.set("room",state({status:"waiting",phase:"lobby",classicMeta:{phase:"question"}}));
+  const response=await room.fetch(new Request("https://room/join",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"Late player"})}));
+  assert.equal(response.status,409);
+  const body=await response.json();
+  assert.equal(body.error,"ROOM_NOT_JOINABLE");
+});
