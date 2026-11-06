@@ -341,3 +341,18 @@ test("power play consumes the full three-answer charge", async () => {
   assert.equal(p.powerCharge,0);
   assert.equal(p.powerPlayActive,true);
 });
+
+test("blind-map round reveals only after every connected player has guessed", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b"), disconnected=player("offline");
+  disconnected.connected=false;
+  const r=state({mode:"blind_map",players:[a,b,disconnected],mapTarget:{name:"Target",coords:[50,14]},guesses:[]});
+  const first=await room.act(r,{id:a.id,role:"host"},{type:"map-guess",lat:50.1,lng:14.1});
+  assert.equal(first.result.waiting,true);
+  assert.equal(first.result.revealed,false);
+  assert.equal(r.phase,"playing");
+  const second=await room.act(r,{id:b.id,role:"player"},{type:"map-guess",lat:50.2,lng:14.2});
+  assert.equal(second.result.waiting,false);
+  assert.equal(second.result.revealed,true);
+  assert.equal(r.phase,"reveal");
+  assert.equal(r.lastMessage,"Všichni hráči odpověděli");
+});
