@@ -2053,6 +2053,27 @@ try {
   if(Array.isArray(savedCustomQuestions)) customQuestions = savedCustomQuestions.filter(q=>q && typeof q.q==='string' && Array.isArray(q.a) && q.a.length===4 && Number.isInteger(q.correct) && q.correct>=0 && q.correct<4);
 } catch(e) { customQuestions = []; }
 const CUSTOM_CATEGORY_NAME = "Vlastní otázky";
+async function loadCustomQuestionsFromCloudflare(){
+  if(!cloudflareReady)return;
+  const response=await window.ukazCloudflareAPI.customQuestions.list(CUSTOM_CATEGORY_NAME);
+  const cloud=(response.questions||[]).map(q=>({id:q.id,q:q.question,a:q.answers,correct:q.correctIndex,category:q.category}));
+  const seen=new Set(cloud.map(q=>q.q.trim().toLocaleLowerCase()));
+  const migrated=[...cloud];
+  for(const legacy of customQuestions){
+    const key=legacy.q.trim().toLocaleLowerCase();
+    if(seen.has(key))continue;
+    const created=await window.ukazCloudflareAPI.customQuestions.create({
+      category:CUSTOM_CATEGORY_NAME,question:legacy.q,answers:legacy.a,correctIndex:legacy.correct,isPublic:false
+    });
+    migrated.push({...legacy,id:created.id,category:CUSTOM_CATEGORY_NAME});
+    seen.add(key);
+  }
+  customQuestions=migrated;
+  try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+  if(customQuestions.length)selectedCategories.add(CUSTOM_CATEGORY_NAME);
+  renderCustomQLists();
+  renderTopicPickers();
+}
 CATEGORY_ICONS[CUSTOM_CATEGORY_NAME] = "✍️";
 
 function getCombinedCategories(){
@@ -2206,6 +2227,7 @@ let selectedAvatar = AVATARS[0];
 let latestPlayers = [];
 let soloHostMode = false;
 let selectedCategories = new Set(Object.keys(QUESTIONS_BY_CAT));
+loadCustomQuestionsFromCloudflare().catch(error=>console.warn('Cloudflare custom questions:',error.message));
 
 // shared/player-side view of meta
 let phase='lobby', round=0, questionStartedAt=0, chosenCategory=null, currentQuestion=null, isFinalRound=false, myFinalMultiplier=1;
