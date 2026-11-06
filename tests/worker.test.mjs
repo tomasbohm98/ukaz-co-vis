@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GameRoom } from "../worker/worker.js";
+import { QUESTIONS_BY_CAT } from "../worker/content.js";
 
 function makeRoom() {
   const values = new Map();
@@ -429,4 +430,16 @@ test("quiz-only risk and power actions are rejected in other modes", async () =>
   assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"set-risk",stake:10})).error,"RISK_DISABLED");
   assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"activate-power"})).error,"POWER_NOT_READY");
   assert.equal(p.powerReady,true);
+});
+
+
+test("quiz category allowlist is enforced by the Worker for every selected question", async () => {
+  const {room}=makeRoom(), r=state({status:"waiting",phase:"lobby",mode:null,question:null,answers:{}});
+  const allowed=Object.keys(QUESTIONS_BY_CAT).find(category=>Array.isArray(QUESTIONS_BY_CAT[category])&&QUESTIONS_BY_CAT[category].length>0);
+  const result=await room.act(r,{id:r.hostPlayerId,role:"host"},{type:"start",mode:"quiz",settings:{categories:[allowed,"<invalid>"],rounds:4,timeLimit:25}});
+  assert.equal(result.error,undefined);
+  assert.deepEqual(r.settings.categories,[allowed]);
+  assert.equal(r.question.cat,allowed);
+  assert.equal(r.question.correct>=0,true);
+  assert.equal(r.question.correct<r.question.a.length,true);
 });
