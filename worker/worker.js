@@ -1,10 +1,11 @@
 /* UKAŽ, CO VÍŠ! — Cloudflare authoritative game engine
- * API v1.0.0 | Workers + Durable Objects
+ * API v1.1.0 | Workers + Durable Objects
  *
- * IMPORTANT: this Worker contains server-authoritative rules and content.
- * The HTML client MUST be migrated to call /api/rooms/:code/action and render
- * the returned public state. Until that client migration is complete, the old
- * Firebase client remains authoritative for its own legacy paths.
+ * Cloudflare is the target and sole backend for the finished game.
+ * The legacy frontend is not yet fully migrated: its remaining db.ref call
+ * sites must be replaced with explicit room commands and profile/content APIs.
+ * Do not restore or introduce Firebase SDKs, Firebase configuration, or a
+ * generic Firebase-compatible key/value database as a permanent solution.
  */
 import { issueOrResolveIdentity, findIdentityByToken } from "./identity.js";
 import { persistCompletedGame } from "./results.js";
