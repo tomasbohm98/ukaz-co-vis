@@ -1,6 +1,6 @@
 # Stav migrace Ukaž co víš — Cloudflare
 
-> **Aktuální stav: migrace není dokončená.** Tento dokument nahrazuje starý postup s obecným kompatibilním databázovým Workerem. Firebase SDK už není načítán aktivním frontendem, ale původní UI stále obsahuje volání `db.ref()`, která jsou dočasně obsluhována kompatibilní vrstvou. To není cílová architektura.
+> **Aktuální stav: migrace není dokončená.** Tento dokument nahrazuje starý postup s obecným kompatibilním databázovým Workerem. Firebase SDK už není načítán aktivním frontendem, ale aktivní UI stále obsahuje 55 výrazů `db.ref()`, které jsou dočasně obsluhovány kompatibilní vrstvou. To není cílová architektura.
 
 ## Cílová architektura
 
@@ -19,7 +19,7 @@
 
 ## Co zbývá
 
-1. Přepsat všechna volání `db.ref()` v původním UI na doménové Cloudflare API.
+1. Přepsat všech 55 výrazů `db.ref()` v aktivním UI na doménové Cloudflare API a poté odstranit kompatibilního klienta i starý DB Worker.
 2. Dokončit serverové akce a synchronizaci pro kvíz, slepou mapu, kreslení, přesmyčky, bombu, hlasování, reakce a moderátorské funkce.
 3. Dokončit D1 schéma a API pro profily, výsledky, statistiky, rivality a vlastní otázky.
 4. Připravit nový přímý import historických statistik do D1 s dry-run reportem, zálohou, validací a idempotencí.
