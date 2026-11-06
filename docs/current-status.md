@@ -32,3 +32,22 @@ Last reviewed: 2026-11-06
 6. Only after approval, deploy the verified release and perform the production cutover.
 
 Tests are intentionally deferred until the integrated migration is ready, per project instruction. The latest code changes have not been tested. Recent untested additions include named room API methods, safe mode-specific state fields, persistent profiles and extended D1 statistics. The legacy compatibility client remains temporarily required by the unconverted game UI; do not delete it until every caller has been migrated.
+
+## Migration work started 2026-11-06
+
+- Created isolated branch `migration/full-cloudflare-cutover-2026-11-06` from `feature/persistent-player-identity`; no production branch or live deployment was changed.
+- Fixed two incorrect D1 completion-ledger SQL parameter references in `worker/results.js`. The previous statements could fail to apply rivalry/statistics updates correctly.
+- Added `tests/results.test.mjs` to verify the completion event ID is bound to the intended SQL parameter in both statements.
+- Added `.github/workflows/migration-checks.yml`. GitHub Actions run 42176118265 completed successfully: Worker/module syntax, authoritative game tests, D1 persistence regression test and identity tests all passed.
+- Draft PR #3: https://github.com/tomasbohm98/ukaz-co-vis/pull/3 (targets the identity branch, not production/main).
+
+## Verified blockers — still not a complete migration
+
+- The original frontend still depends on `cloudflare-db-client.js` and its generic Firebase-like `db.ref()` abstraction. It contains client-authoritative game state and local scoring. Replacing the bridge with the current API without migrating those game flows would break the application or leave exploitable client authority.
+- The Worker currently has only partial implementations of the original game rules and five basic modes. It is not yet a complete replacement for the original game.
+- Production `worker/wrangler.toml` has no D1 binding. The staging config still contains the literal `CREATE_D1_DATABASE_FIRST`; no live D1 database ID is configured in the repository.
+- No live Cloudflare account/resource inspection, Worker deployment, D1 migration execution, Firebase export/import, or Firebase deletion has been performed.
+- Existing CI tests use a Durable Object test double; they do not prove Cloudflare production runtime behavior or multi-device browser behavior.
+- The old Firebase-backed data export is required to preserve historical player statistics. No export has been imported.
+
+Do not remove the compatibility client, Firebase project/data, or legacy recovery source until the full frontend/domain API migration, D1 import reconciliation, Cloudflare runtime tests and rollback checks are complete.
