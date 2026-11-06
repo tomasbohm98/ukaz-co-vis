@@ -1255,7 +1255,6 @@ document.querySelectorAll('.app-logo-img').forEach(img=>{ img.src = LOGO_DATA_UR
 /* ============================================================
    Cloudflare CONFIG
    ============================================================ */
-const db = null; // Removed: the legacy realtime-database compatibility client is no longer loaded.
 let cloudflareReady = !!(window.ukazCloudflareAPI && window.ukazCloudflareAPI.connected);
 if(!cloudflareReady) document.getElementById('setup-warning').style.display = 'flex';
 
