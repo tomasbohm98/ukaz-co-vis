@@ -178,4 +178,6 @@ async function main() {
   await writeFile(output,built.sql,{encoding:"utf8",flag:"wx"});
   console.log("SQL created: " + output + " (refuses to overwrite an existing file)");
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {\n  main().catch(error=>{console.error("Import preparation failed:",error.message);process.exitCode=1;});\n}
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch(error=>{console.error("Import preparation failed:",error.message);process.exitCode=1;});
+}
