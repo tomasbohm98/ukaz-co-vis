@@ -32,3 +32,5 @@ jobs:
         run: node --test tests/identity.test.mjs
       - name: Run Firebase to D1 import tests
         run: node --test tests/firebase-d1-import.test.mjs
+      - name: Execute D1 import SQL against SQLite schema
+        run: node --experimental-sqlite --test tests/firebase-d1-import-sql.test.mjs
