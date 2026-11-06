@@ -5,9 +5,9 @@ Last reviewed: 2026-11-06
 ## Firebase retirement status
 
 - Firebase SDK scripts and Firebase configuration are absent from the active frontend.
-- The active legacy game UI still loads `frontend/legacy/cloudflare-db-client.js`, a temporary Cloudflare-hosted Firebase-like compatibility layer.
-- A source audit of `frontend/legacy/index.html` currently finds **8 syntactic `db.ref()` call sites** (not 55). These sites implement room metadata/player writes, player-stat writes, polling listeners and one blind-map player read. Several helper functions are called from many parts of the UI.
-- `frontend/legacy/cloudflare-api.js` provides named identity, profile, room, statistics, custom-question CRUD and gameplay methods, but the original game UI is not yet fully wired to those methods.
+- The active legacy game UI no longer loads `cloudflare-db-client.js`, contains no `db.ref()` calls, and does not reference the legacy DB URL setting.
+- Classic quiz and online map room creation/join now use the Worker room API and six-character Durable Object room codes. Room metadata, player presentation state, polling listeners and reactions use explicit room domain actions/state; the generic compatibility client was deleted.
+- `frontend/legacy/cloudflare-api.js` retains per-room authorization sessions and exposes explicit identity, profile, room, classic-session, statistics, custom-question CRUD and gameplay methods.
 - The primary `frontend/index.html` is a separate Cloudflare test client, not a complete replacement for the recovered legacy UI.
 - The Worker has explicit APIs for identity, profiles, custom questions, statistics and Durable Object room actions. Its five room modes are quiz, blind map, drawing, anagram and bomb.
 - D1 completion persistence, identity handling and the Firebase-statistics SQL importer have automated tests. The importer only generates SQL; it does not connect to Firebase or Cloudflare.
@@ -23,7 +23,7 @@ Last reviewed: 2026-11-06
 
 ## Verified remaining work
 
-1. Migrate the original UI's remaining compatibility operations to explicit room/profile/content commands. The current UI still stores substantial game state and computes some scoring on the client.
+1. Move classic quiz and online-map question selection, answer evaluation, scoring, power-ups, sabotage, finale and results into authoritative Worker actions. Classic session metadata is currently host-written and classic player presentation/score snapshots are client-written; these are migration scaffolding, not trusted scoring.
 2. Port and validate all original rules and modes. The Worker currently supports five basic modes, but original features such as secret category, full special abilities/effects, duel finale, custom-question lifecycle in the UI, rematch, and original TV/mobile workflows are not fully migrated.
 3. Reconcile D1 schema, identity/profile/statistics modules and all original counters. The historical player-statistics export has not been imported.
 4. Configure a real D1 database ID and binding in the intended Cloudflare environment. `worker/wrangler.toml` currently has no D1 binding; `worker/wrangler.staging.toml` contains a deliberate non-deployable placeholder until a real database is provisioned.
