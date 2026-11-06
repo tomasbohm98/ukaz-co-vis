@@ -2447,10 +2447,15 @@ function installCustomQuestionTransfer(prefix){
       if(!valid.length) throw new Error('Nenašel jsem žádné platné otázky.');
       const existing=new Set(customQuestions.map(q=>q.q.trim().toLocaleLowerCase()));
       const add=valid.filter(q=>!existing.has(q.q.trim().toLocaleLowerCase())).map(q=>({q:q.q.trim(),a:q.a.map(a=>a.trim()),correct:q.correct}));
-      customQuestions.push(...add); selectedCategories.add(CUSTOM_CATEGORY_NAME);
-      localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));
+      const saved=[];
+      for(const q of add){
+        const created=await window.ukazCloudflareAPI.customQuestions.create({category:CUSTOM_CATEGORY_NAME,question:q.q,answers:q.a,correctIndex:q.correct,isPublic:false});
+        saved.push({...q,id:created.id,category:CUSTOM_CATEGORY_NAME});
+      }
+      customQuestions.push(...saved); selectedCategories.add(CUSTOM_CATEGORY_NAME);
+      try{localStorage.setItem('ukazCoNeVisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
       renderCustomQLists(); renderTopicPickers();
-      alert(`Import dokončen. Přidáno ${add.length} otázek; duplicitní byly přeskočeny.`);
+      alert(`Import dokončen. Přidáno ${saved.length} otázek; duplicitní byly přeskočeny.`);
     }catch(err){ alert('Import se nepodařil: '+(err.message||'neplatný JSON')); }
     fileInput.value='';
   });
