@@ -2132,10 +2132,10 @@ async function setMeta(code, meta){ await db.ref(`rooms/${code}/meta`).set(meta)
 async function getMetaOnce(code){ const snap = await db.ref(`rooms/${code}/meta`).get(); return snap.exists() ? snap.val() : null; }
 let isKicked = false;
 async function setPlayer(code, pid, data){ if(isKicked) return; await db.ref(`rooms/${code}/players/${pid}`).set(data); }
-async function setHazard(code, round, attackerId, data){ await db.ref(`rooms/${code}/hazards/${round}/${attackerId}`).set(data); }
+async function setHazard(code, round, attackerId, data){ if(code!==window.ukazCloudflareAPI.roomCode) throw new Error("Místnost není aktivní."); return window.ukazCloudflareAPI.room.setHazard(round,data.target,data); }
 async function kickPlayer(pid){
   if(!roomCode) return;
-  try{ await db.ref(`rooms/${roomCode}/players/${pid}`).remove(); }catch(e){}
+  try{ await window.ukazCloudflareAPI.room.kick(pid); }catch(e){}
 }
 function sanitizeNameKey(name){
   return (name||'').trim().toLowerCase().replace(/[.#$\[\]/]/g, '_') || 'hrac';
@@ -2178,7 +2178,7 @@ async function updatePlayerStats(name, finalScore, correctCount, favCategory, sa
   }catch(e){ return null; }
 }
 async function getHazardsOnce(code, round){
-  try{ const snap = await db.ref(`rooms/${code}/hazards/${round}`).get(); return snap.exists() ? Object.values(snap.val()) : []; }
+  try{ if(code!==window.ukazCloudflareAPI.roomCode)return []; return await window.ukazCloudflareAPI.room.hazards(); }
   catch(e){ return []; }
 }
 
