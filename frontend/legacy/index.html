@@ -2358,15 +2358,18 @@ function renderCustomQLists(){
       el(`${prefix}-cq-add`).textContent='ULOŽIT ZMĚNY';
     }));
     list.querySelectorAll('.cq-remove').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        const removedIndex=parseInt(btn.dataset.idx); customQuestions.splice(removedIndex,1);
-        if(editingCustomQuestionIndex===removedIndex) editingCustomQuestionIndex=-1;
-        else if(editingCustomQuestionIndex>removedIndex) editingCustomQuestionIndex--;
-
-        try{ localStorage.setItem('ukazCoNevisCustomQuestionsV1', JSON.stringify(customQuestions)); }catch(e){}
-        if(customQuestions.length===0) selectedCategories.delete(CUSTOM_CATEGORY_NAME);
-        renderCustomQLists();
-        renderTopicPickers();
+      btn.addEventListener('click', async ()=>{
+        const removedIndex=parseInt(btn.dataset.idx), question=customQuestions[removedIndex];
+        if(!question)return;
+        try{
+          if(question.id)await window.ukazCloudflareAPI.customQuestions.remove(question.id);
+          customQuestions.splice(removedIndex,1);
+          if(editingCustomQuestionIndex===removedIndex) editingCustomQuestionIndex=-1;
+          else if(editingCustomQuestionIndex>removedIndex) editingCustomQuestionIndex--;
+          try{localStorage.setItem('ukazCoNeVisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+          if(customQuestions.length===0)selectedCategories.delete(CUSTOM_CATEGORY_NAME);
+          renderCustomQLists();renderTopicPickers();
+        }catch(error){alert('Otázku se nepodařilo smazat: '+(error.message||'chyba serveru'));}
       });
     });
   });
@@ -2380,7 +2383,7 @@ function setupCustomQuestionUI(prefix){
   toggleBtn.addEventListener('click', ()=>{
     form.style.display = (form.style.display==='none' || !form.style.display) ? 'flex' : 'none';
   });
-  addBtn.addEventListener('click', ()=>{
+  addBtn.addEventListener('click', async ()=>{
     const qText = el(`${prefix}-cq-question`).value.trim();
     const correct = el(`${prefix}-cq-correct`).value.trim();
     const w1 = el(`${prefix}-cq-wrong1`).value.trim();
@@ -2396,11 +2399,23 @@ function setupCustomQuestionUI(prefix){
     const correctIndex = order.indexOf(0);
     const duplicate = customQuestions.some((q,i)=>i!==editingCustomQuestionIndex && q.q.trim().toLocaleLowerCase()===qText.toLocaleLowerCase());
     if(duplicate){ errEl.textContent = 'Otázka se stejným textem už existuje.'; return; }
-    const questionRecord={q:qText, a:shuffledAnswers, correct:correctIndex};
-    if(editingCustomQuestionIndex>=0 && editingCustomQuestionIndex<customQuestions.length) customQuestions[editingCustomQuestionIndex]=questionRecord;
-    else customQuestions.push(questionRecord);
+    const questionRecord={q:qText,a:shuffledAnswers,correct:correctIndex,category:CUSTOM_CATEGORY_NAME};
+    addBtn.disabled=true;
+    try{
+      const payload={category:CUSTOM_CATEGORY_NAME,question:qText,answers:shuffledAnswers,correctIndex,isPublic:false};
+      if(editingCustomQuestionIndex>=0&&editingCustomQuestionIndex<customQuestions.length&&customQuestions[editingCustomQuestionIndex].id){
+        questionRecord.id=customQuestions[editingCustomQuestionIndex].id;
+        await window.ukazCloudflareAPI.customQuestions.update(questionRecord.id,payload);
+        customQuestions[editingCustomQuestionIndex]=questionRecord;
+      }else{
+        const created=await window.ukazCloudflareAPI.customQuestions.create(payload);
+        questionRecord.id=created.id;
+        customQuestions.push(questionRecord);
+      }
+    }catch(error){errEl.textContent='Uložení do Cloudflare se nezdařilo: '+(error.message||'chyba serveru');return;}
+    finally{addBtn.disabled=false;}
     editingCustomQuestionIndex=-1;
-    try{ localStorage.setItem('ukazCoNevisCustomQuestionsV1', JSON.stringify(customQuestions)); }catch(e){}
+    try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
     selectedCategories.add(CUSTOM_CATEGORY_NAME);
     el(`${prefix}-cq-add`).textContent='PŘIDAT OTÁZKU';
 
