@@ -1,12 +1,27 @@
 # Cloudflare game backend
 
-The production Worker source will be placed here after it has been retrieved from Cloudflare and compared with the recovery snapshot.
+`worker.js` is the repository's current candidate Worker source for the Cloudflare migration. It is not yet approved as a production release and has not been deployed from this branch.
 
-Expected responsibilities:
-- room creation and joining;
-- authentication and authorization of player actions;
-- authoritative game phases, timers and scoring;
-- mode-specific validation and answer evaluation;
-- sanitized room state and realtime updates.
+## Modules
 
-Do not copy an unverified snapshot here and treat it as production code.
+- `worker.js` — HTTP routing, room creation/join, authentication, Durable Object room lifecycle, server-side phases, timers, answer validation and scoring.
+- `identity.js` — anonymous browser identity issuance and token hashing.
+- `profile.js` — persistent player profile reads and updates.
+- `stats.js` — D1 player statistics, leaderboards and blind-map result summaries.
+- `results.js` — idempotent persistence of completed Durable Object games and rivalries.
+- `custom-questions.js` — authenticated custom-question CRUD.
+- `content.js` — server-held quiz, anagram and blind-map content.
+- `migrations/` — additive D1 schema migrations.
+
+## Runtime bindings
+
+- `GAME_ROOMS` — Durable Object namespace for authoritative room state.
+- `DB` — D1 database binding required by identity, profile, custom-question and persistent-statistics routes.
+
+The production `wrangler.toml` does not yet contain a verified D1 database binding. The staging configuration deliberately contains a non-deployable placeholder until a real database is provisioned. Do not deploy either configuration until the target Cloudflare resources and Durable Object migration history have been checked.
+
+## Release status
+
+The Worker is a migration candidate, not a complete replacement for the original game. The recovered legacy frontend still uses a temporary generic database-compatibility client and retains client-side game state/scoring in several flows. All original modes and UX must be ported and tested before production cutover.
+
+Never copy an unverified recovery snapshot over this source, commit credentials, or treat passing local/SQLite tests as proof of live Cloudflare runtime behavior.
