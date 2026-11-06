@@ -59,6 +59,6 @@ Do not remove the compatibility client, Firebase project/data, or legacy recover
 - Opraveno ukládání `total_sabotages_used` při dokončení hry. Počet sabotážních akcí se nyní přenáší z Durable Object do D1.
 - Server nyní odmítá sabotáž bez serverově získaného nabití, nedovolí zaměřit sebe nebo odpojeného hráče, kontroluje cílové kolo a spotřebuje nabití. Aktivace Power Play spotřebuje celé nabití.
 - Přidány regresní testy těchto pravidel.
-- CI pro importní SQL na revizi `78c0a490` prošlo; CI pro nejnovější úpravy serverové logiky je právě ověřováno.
+- CI pro revizi `6e88e01c` prošlo: Worker syntax, herní testy, D1 completion, identity, Firebase→D1 importer a vykonání importního SQL proti D1 schématu v SQLite. Běhy: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42179278010
 
 Tato práce stále neodstraňuje starý kompatibilní `db.ref()` klient ani nedokazuje kompletní migraci původního UI. Žádný skutečný Firebase export zatím nebyl dostupný, D1 nebylo vytvořeno ani nasazeno a Cloudflare produkční zdroje nebyly změněny.
