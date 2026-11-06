@@ -23,6 +23,7 @@ A player should keep the same internal ID when creating or joining different roo
 ## Security and limitations
 - Raw identity tokens are never stored in D1 or returned by lookup; only a SHA-256 hash is persisted.
 - Room credentials remain separate from the long-lived browser identity token.
+- Identity issuance is rate-limited per source IP through a dedicated Durable Object limiter (10 requests per 10 seconds); room creation and joining keep their own limits.
 - This is anonymous browser-profile identity, not verified account authentication. Clearing browser storage or changing browsers/devices loses access to that profile unless an account-linking/recovery feature is added.
 - A person with access to the browser profile can use its identity token. A future account system should add explicit recovery and revocation.
 - The display name currently remains the neutral profile default `Hráč`; the room display name is still taken from the entered name. Profile renaming and cross-device linking are not implemented.
