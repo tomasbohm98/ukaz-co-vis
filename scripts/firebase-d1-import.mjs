@@ -100,9 +100,9 @@ export function buildMigrationSql(root, sourceBytes) {
           id: stableId("player:" + opponentNorm), raw: {}, placeholder: true });
       }
       const opponent = records.find(x => x.normalized === opponentNorm);
-      const low = record.normalized < opponent.normalized ? record : opponent;
+      const low = record.id < opponent.id ? record : opponent;
       const high = low === record ? opponent : record;
-      const pairKey = low.normalized + "|" + high.normalized;
+      const pairKey = low.id + "|" + high.id;
       const ownIsLow = low === record;
       const candidate = {
         lowId: low.id, highId: high.id, lowNormalized: low.normalized, highNormalized: high.normalized,
