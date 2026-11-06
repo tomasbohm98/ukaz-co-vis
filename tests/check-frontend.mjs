@@ -36,7 +36,7 @@ function inlineScripts(html, label) {
 
 const appHtml = fs.readFileSync("frontend/index.html", "utf8");
 const appClient = fs.readFileSync("frontend/cloudflare-client.js", "utf8");
-inlineScripts(appHtml, "Primary frontend");
+if (!appHtml.includes('type="module"')) throw new Error("Primary frontend is missing its module script");
 checkJavaScript(appClient, "Primary Cloudflare client");
 
 const legacyHtml = fs.readFileSync("frontend/legacy/index.html", "utf8");
