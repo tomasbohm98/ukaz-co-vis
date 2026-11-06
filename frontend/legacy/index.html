@@ -14,8 +14,6 @@
 
 <script>window.UKAZ_CLOUDFLARE_API_URL="__CLOUDFLARE_API_URL__";</script>
 <script src="./cloudflare-api.js"></script>
-<script>window.UKAZ_CLOUDFLARE_DB_URL="__CLOUDFLARE_DB_URL__";</script>
-<script src="./cloudflare-db-client.js"></script>
 <script src="./vendor/qrcode-generator/qrcode.js"></script>
 
 <style>
@@ -1257,15 +1255,9 @@ document.querySelectorAll('.app-logo-img').forEach(img=>{ img.src = LOGO_DATA_UR
 /* ============================================================
    Cloudflare CONFIG
    ============================================================ */
-let db = null;
-let cloudflareReady = false;
-try{
-  db = window.ukazCloudflareDatabase;
-  cloudflareReady = !!db;
-  if(!cloudflareReady) throw new Error("Cloudflare database client is not available");
-}catch(e){
-  document.getElementById('setup-warning').style.display = 'flex';
-}
+const db = null; // Removed: the legacy realtime-database compatibility client is no longer loaded.
+let cloudflareReady = !!(window.ukazCloudflareAPI && window.ukazCloudflareAPI.connected);
+if(!cloudflareReady) document.getElementById('setup-warning').style.display = 'flex';
 
 /* ---------------- QUESTION DATA (grouped by category) ---------------- */
 const QUESTIONS_BY_CAT = {
