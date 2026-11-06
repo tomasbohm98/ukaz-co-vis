@@ -3665,28 +3665,10 @@ function getMapPool() {
 async function updateMapPlayerStats(name, hits, points, catName) {
   if (!cloudflareReady || !name || !name.trim()) return null;
   try {
-    const nameKey = sanitizeNameKey(name);
-    const ref = db.ref(`playerStats/${nameKey}`);
-    const snap = await ref.get();
-    const prev = snap.exists() ? snap.val() : {
-      displayName: name,
-      gamesPlayed: 0, bestScore: 0, totalScore: 0, totalCorrect: 0,
-      mapGamesPlayed: 0, mapBestPoints: 0, mapBestHits: 0, mapTotalHits: 0, mapTotalPoints: 0
-    };
-
-    const updated = {
-      ...prev,
-      displayName: name,
-      mapGamesPlayed: (prev.mapGamesPlayed || 0) + 1,
-      mapBestPoints: Math.max(prev.mapBestPoints || 0, points),
-      mapBestHits: Math.max(prev.mapBestHits || 0, hits),
-      mapTotalHits: (prev.mapTotalHits || 0) + hits,
-      mapTotalPoints: (prev.mapTotalPoints || 0) + points,
-      lastPlayed: Date.now()
-    };
-    await ref.set(updated);
-    return { prev, updated };
-  } catch(e) {
+    const result = await window.ukazCloudflareAPI.recordMapResult(hits, points, catName);
+    return result?.recorded ? { recorded: true } : null;
+  } catch (error) {
+    console.warn("Cloudflare map statistics were not saved:", error);
     return null;
   }
 }
