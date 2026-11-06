@@ -1,0 +1,28 @@
+import { findIdentityByToken } from "./identity.js";
+
+const HEADERS={"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"};
+const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:HEADERS});
+const tokenOf=req=>(req.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||null;
+
+export async function handleProfileRequest(req,env){
+  const url=new URL(req.url);
+  if(!url.pathname.startsWith("/api/profile"))return null;
+  if(!env.DB)return reply({ok:false,error:"PROFILE_STORAGE_UNAVAILABLE"},503);
+  const token=tokenOf(req),identity=token?await findIdentityByToken(env.DB,token):null;
+  if(!identity)return reply({ok:false,error:"UNAUTHORIZED"},401);
+
+  if(url.pathname==="/api/profile/me"&&req.method==="GET"){
+    const row=await env.DB.prepare("SELECT id,display_name AS displayName,avatar_url AS avatarUrl,created_at AS createdAt,last_seen_at AS lastSeenAt FROM players WHERE id=?1 LIMIT 1").bind(identity.playerId).first();
+    return row?reply({ok:true,profile:row}):reply({ok:false,error:"PROFILE_NOT_FOUND"},404);
+  }
+  if(url.pathname==="/api/profile/me"&&req.method==="PATCH"){
+    let body;try{body=await req.json()}catch{return reply({ok:false,error:"INVALID_JSON"},400)}
+    const displayName=String(body?.displayName??"").trim().replace(/[<>]/g,"").slice(0,24);
+    if(!displayName)return reply({ok:false,error:"NAME_REQUIRED"},400);
+    if(body.avatarUrl!=null&&String(body.avatarUrl).length>500)return reply({ok:false,error:"INVALID_AVATAR"},400);
+    const avatarUrl=body.avatarUrl==null?null:String(body.avatarUrl).trim();
+    await env.DB.prepare("UPDATE players SET display_name=?2,avatar_url=?3,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1").bind(identity.playerId,displayName,avatarUrl).run();
+    return reply({ok:true,profile:{playerId:identity.playerId,displayName,avatarUrl}});
+  }
+  return reply({ok:false,error:"NOT_FOUND"},404);
+}
