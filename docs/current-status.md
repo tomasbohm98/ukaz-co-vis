@@ -24,7 +24,7 @@ Last reviewed: 2026-11-06
 
 ## Verified remaining work
 
-1. Move classic quiz and online-map question selection, answer evaluation, scoring, power-ups, sabotage, finale and results into authoritative Worker actions. Classic session metadata is currently host-written and classic player presentation/score snapshots are client-written; these are migration scaffolding, not trusted scoring.
+1. Move classic quiz and online-map question selection, answer evaluation, scoring, power-ups, sabotage, finale and results into authoritative Worker actions. Classic session metadata is host-written and includes the current question's answer key; classic player presentation/score snapshots are self-reported by each player. These are migration scaffolding only: they are not trusted scoring, and the classic quiz must not be considered cheat-resistant until answer evaluation and score changes move into Worker actions.
 2. Port and validate all original rules and modes. The Worker currently supports five basic modes, but original features such as secret category, full special abilities/effects, duel finale, custom-question lifecycle in the UI, rematch, and original TV/mobile workflows are not fully migrated.
 3. Reconcile D1 schema, identity/profile/statistics modules and all original counters. The historical player-statistics export has not been imported.
 4. Configure a real D1 database ID and binding in the intended Cloudflare environment. `worker/wrangler.toml` currently has no D1 binding; `worker/wrangler.staging.toml` contains a deliberate non-deployable placeholder until a real database is provisioned.
@@ -35,7 +35,7 @@ Last reviewed: 2026-11-06
 
 - Isolated branch: `migration/full-cloudflare-cutover-2026-11-06`, based on `feature/persistent-player-identity`.
 - Draft PR #3: https://github.com/tomasbohm98/ukaz-co-vis/pull/3 (does not target production/main).
-- The latest passing migration CI run before the current integration changes covered Worker syntax, authoritative room tests, D1 completion persistence, persistent identity, Firebase-to-D1 importer mapping and execution of generated SQL against the SQLite schema. The current integration changes are running through CI.
+- The latest migration CI run passed after the classic frontend integration: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42181741922. It covers Worker syntax, frontend syntax and zero compatibility calls, browser API client tests, authoritative room tests, D1 completion persistence, persistent identity, Firebase-to-D1 importer mapping and execution of generated SQL against the SQLite schema.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption and blind-map reveal synchronization after every connected player has guessed.
 - CI now requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD and classic room actions.
 
