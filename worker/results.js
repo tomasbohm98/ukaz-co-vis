@@ -106,11 +106,11 @@ export async function persistCompletedGame(db, room) {
         best_streak=MAX(best_streak,CASE WHEN excluded.games_won=1 THEN current_streak+1 ELSE 0 END),
         total_correct=total_correct+excluded.total_correct,
         total_rounds=total_rounds+excluded.total_rounds,
-        map_games_played=map_games_played+CASE WHEN ?9=1 AND excluded.total_rounds>0 THEN 1 ELSE 0 END,
-        map_best_points=MAX(map_best_points,?10),
-        map_best_hits=MAX(map_best_hits,?11),
-        map_total_hits=map_total_hits+?11,
-        map_total_points=map_total_points+?10,
+        map_games_played=map_games_played+CASE WHEN ?8=1 AND excluded.total_rounds>0 THEN 1 ELSE 0 END,
+        map_best_points=MAX(map_best_points,?9),
+        map_best_hits=MAX(map_best_hits,?10),
+        map_total_hits=map_total_hits+?10,
+        map_total_points=map_total_points+?9,
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
       .bind(p.id, winnerIds.has(p.id) ? 1 : 0, p.score, p.score,
         winnerIds.has(p.id) ? 1 : 0, p.correctAnswers, p.roundsPlayed, mode === "blind_map" ? 1 : 0, p.mapPoints, p.mapHits, gameId));
