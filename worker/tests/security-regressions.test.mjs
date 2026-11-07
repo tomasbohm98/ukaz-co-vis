@@ -27,6 +27,26 @@ test("kicked players cannot perform further actions", async () => {
   assert.deepEqual(result, { error: "PLAYER_KICKED", status: 403 });
 });
 
+test("kicked player token cannot authenticate to the room", async () => {
+  const room = makeRoom();
+  const token = "a".repeat(64);
+  const player = {
+    id: "kicked-player",
+    tokenHash: await room.hash(token),
+    connected: false,
+    kickedAt: Date.now(),
+  };
+  const state = {
+    hostHash: "not-the-player-hash",
+    displayHash: null,
+    players: [player],
+  };
+  const request = new Request("https://room/state", {
+    headers: { authorization: "Bearer " + token },
+  });
+  assert.equal(await room.identity(request, state), null);
+});
+
 test("disconnected players can heartbeat but cannot submit game actions", async () => {
   const room = makeRoom();
   const player = { id: "disconnected-player", score: 10, connected: false };
