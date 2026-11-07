@@ -104,6 +104,7 @@ test("unanswered quiz round resets streak and power and loses the risk stake", (
     answered: false,
     correct: false,
     gained: -40,
+    answerIndex: null,
     elapsedMs: null,
   });
 });
