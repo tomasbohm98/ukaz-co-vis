@@ -159,8 +159,9 @@ test("quiz deadline resolves submitted answers and excludes players who did not 
   await room.alarm();
   const saved=values.get("room");
   assert.equal(saved.phase,"reveal");
-  assert.equal(saved.lastResult.results.length,1);
+  assert.equal(saved.lastResult.results.length,2);
   assert.equal(saved.lastResult.results[0].playerId,"a");
+  assert.equal(saved.lastResult.results[1].answered,false);
   assert.equal(saved.players[1].score,0);
 });
 test("malformed action JSON is rejected with a client error", async () => {
@@ -314,22 +315,20 @@ test("host cannot leave its own room and ordinary players cannot kick", async ()
 });
 
 
-test("sabotage requires an earned server-side charge and consumes it exactly once", async () => {
+test("unsupported sabotage is rejected without consuming server-side charge", async () => {
   const {room}=makeRoom(), host=player("host"), guest=player("guest");
   const r=state({players:[host,guest],hostPlayerId:host.id,mode:"quiz",phase:"playing",hazards:{}});
   const denied=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
-  assert.equal(denied.error,"POWER_NOT_READY");
+  assert.equal(denied.error,"HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED");
   host.powerReady=true; host.powerCharge=3;
   const self=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:host.id,hazardType:"shuffle",round:2});
-  assert.equal(self.error,"INVALID_HAZARD_TARGET");
+  assert.equal(self.error,"HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED");
   const scheduled=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
-  assert.equal(scheduled.error,undefined);
-  assert.equal(host.powerReady,false);
-  assert.equal(host.powerCharge,0);
-  assert.equal(host.sabotagesUsed,1);
-  assert.equal(r.hazards[2].length,1);
-  const repeated=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
-  assert.equal(repeated.error,"POWER_NOT_READY");
+  assert.equal(scheduled.error,"HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED");
+  assert.equal(host.powerReady,true);
+  assert.equal(host.powerCharge,3);
+  assert.equal(host.sabotagesUsed,undefined);
+  assert.equal(r.hazards,undefined);
 });
 
 test("power play consumes the full three-answer charge", async () => {
@@ -358,41 +357,38 @@ test("blind-map round reveals only after every connected player has guessed", as
   assert.equal(r.lastMessage,"Všichni hráči odpověděli");
 });
 
-test("classic room metadata is a bounded host-only domain action", async () => {
+test("legacy classic room metadata writes are disabled", async () => {
   const {room}=makeRoom(), host=player("host"), guest=player("guest");
   const r=state({players:[host,guest],hostPlayerId:host.id});
   const meta={phase:"question",round:2,currentQuestion:{q:"Question?",a:["A","B"],correct:1}};
-  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"classic-meta",meta})).error,"HOST_ONLY");
-  const saved=await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta});
-  assert.equal(saved.result.saved,true);
-  assert.deepEqual(r.classicMeta,meta);
-  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta:"bad"})).error,"INVALID_CLASSIC_META");
-  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta:{payload:"x".repeat(12001)}})).error,"CLASSIC_META_TOO_LARGE");
+  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"classic-meta",meta})).error,"LEGACY_CLIENT_STATE_DISABLED");
+  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"classic-meta",meta})).error,"LEGACY_CLIENT_STATE_DISABLED");
+  assert.equal(r.classicMeta,undefined);
 });
 
-test("classic player state can only be written to the authenticated player's own record", async () => {
+test("legacy classic player state writes are disabled", async () => {
   const {room}=makeRoom(), host=player("host"), guest=player("guest");
   const r=state({players:[host,guest],hostPlayerId:host.id});
   const saved=await room.act(r,{id:guest.id,role:"player"},{type:"classic-player",data:{name:"Guest",avatar:"🚀",score:125,lastAnsweredRound:1}});
-  assert.equal(saved.result.playerId,"guest");
-  assert.equal(guest.classicData.score,125);
+  assert.equal(saved.error,"LEGACY_CLIENT_STATE_DISABLED");
+  assert.equal(guest.classicData,undefined);
   assert.equal(host.classicData,undefined);
-  assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"classic-player",data:{payload:"x".repeat(8001)}})).error,"CLASSIC_PLAYER_TOO_LARGE");
 });
 
 test("classic room preview is public but exposes only join phase and game mode", async () => {
   const {room,values}=makeRoom();
-  values.set("room",state({classicMeta:{phase:"map_question",gameMode:"map_online",target:{name:"secret target"}}}));
+  values.set("room",state({status:"waiting",phase:"lobby",mode:"blind_map",classicMeta:{phase:"map_question",gameMode:"map_online",target:{name:"secret target"}}}));
   const response=await room.fetch(new Request("https://room/preview"));
   const body=await response.json();
   assert.equal(response.status,200);
-  assert.deepEqual(body.classicMeta,{phase:"map_question",gameMode:"map_online"});
-  assert.equal(Object.hasOwn(body.classicMeta,"target"),false);
+  assert.equal(body.phase,"lobby");
+  assert.equal(body.mode,"blind_map");
+  assert.equal(Object.hasOwn(body,"classicMeta"),false);
 });
 
 test("classic rooms reject joins after their lobby phase", async () => {
   const {room,values}=makeRoom();
-  values.set("room",state({status:"waiting",phase:"lobby",classicMeta:{phase:"question"}}));
+  values.set("room",state({status:"playing",phase:"playing",classicMeta:{phase:"lobby"}}));
   const response=await room.fetch(new Request("https://room/join",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:"Late player"})}));
   assert.equal(response.status,409);
   const body=await response.json();
@@ -406,8 +402,9 @@ test("host reveal resolves submitted quiz answers and applies server scoring", a
   const result=await room.act(r,{id:a.id,role:"host"},{type:"reveal"});
   assert.equal(result.error,undefined);
   assert.equal(r.phase,"reveal");
-  assert.equal(r.lastResult.results.length,1);
-  assert.equal(r.lastResult.results[0].playerId,"b");
+  assert.equal(r.lastResult.results.length,2);
+  assert.equal(r.lastResult.results[0].playerId,"a");
+  assert.equal(r.lastResult.results[1].playerId,"b");
   assert.equal(b.score>0,true);
   assert.equal(a.score,0);
   assert.equal(r.lastMessage,"Kolo ukončeno moderátorem");
