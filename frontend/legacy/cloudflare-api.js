@@ -87,7 +87,7 @@
       async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra},token:tokenFor(code)});},
       async classicMeta(code=roomCode){const state=await api.room.state(code);return state.classicMeta||null;},
       async setClassicMeta(meta,code=roomCode){return api.room.action("classic-meta",{meta},code);},
-      async updateClassicPlayer(data,code=roomCode){return api.room.action("classic-player",{data},code);},
+      async updateClassicPlayer(data,code=roomCode){const profile={};if(typeof data?.name==="string")profile.name=data.name;if(typeof data?.avatar==="string")profile.avatar=data.avatar;return api.room.action("profile",profile,code);},
       async start(mode,settings={},category){return api.room.action("start",{mode,settings,category});},
       async answer(answerIndex){return api.room.action("answer",{answerIndex});},
       async next(category){return api.room.action("next",category?{category}:{});},
