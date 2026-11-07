@@ -108,13 +108,15 @@ export class GameRoom {
  resolveQuiz(r,now){
  const correctIndex=r.question.correct,answer=r.question.a[correctIndex],results=[];
  for(const player of r.players){
- const submission=r.answers?.[player.id];if(!submission)continue;
- const correct=submission.answerIndex===correctIndex,timeLeft=Math.max(0,Math.ceil((r.endsAt-submission.at)/1000));
+ if(player.kickedAt)continue;
+ const submission=r.answers?.[player.id]||null,answered=!!submission;
+ const correct=answered&&submission.answerIndex===correctIndex;
+ const timeLeft=answered?Math.max(0,Math.ceil((r.endsAt-submission.at)/1000)):0;
  let gained=0;const usedPower=!!player.powerPlayActive;
  if(correct){gained=100+timeLeft*10;if(usedPower)gained*=2;if(r.settings.riskPoints&&player.riskStake>0){const stake=Math.min(player.score,player.riskStake);gained+=stake;player.riskStake=0}player.score+=gained;player.streak=(player.streak||0)+1;player.bestStreak=Math.max(player.bestStreak||0,player.streak);player.correctCount=(player.correctCount||0)+1}
  else{player.streak=0;player.powerCharge=0;player.powerReady=false;player.powerPlayActive=false;if(r.settings.riskPoints&&player.riskStake>0){const lost=Math.min(player.score,player.riskStake);player.score-=lost;gained=-lost;player.riskStake=0}}
  if(usedPower)player.powerPlayActive=false;else if(correct&&!player.powerReady){player.powerCharge=(player.powerCharge||0)+1;if(player.powerCharge>=3)player.powerReady=true}
- results.push({playerId:player.id,correct,gained,elapsedMs:Math.max(0,submission.at-r.questionStartedAt)});
+ results.push({playerId:player.id,answered,correct,gained,elapsedMs:answered?Math.max(0,submission.at-r.questionStartedAt):null});
  }
  r.phase="reveal";r.lastMessage="Odpovědi vyhodnoceny";r.lastResult={correctIndex,answer,results,answered:Object.keys(r.answers||{}).length,required:r.players.filter(x=>x.connected!==false).length};
  }
