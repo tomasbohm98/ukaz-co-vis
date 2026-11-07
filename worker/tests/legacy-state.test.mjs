@@ -39,3 +39,21 @@ test("legacy player profile writes cannot forge score or game state", async () =
   assert.equal(player.name, "Player");
   assert.equal(player.classicData, undefined);
 });
+
+test("typed profile updates cannot modify score or game fields", async () => {
+  const room = makeRoom();
+  const player = { id: "player-2", score: 80, name: "Old", powerReady: false };
+  const state = { players: [player] };
+  const result = await room.act(state, { id: player.id, role: "player" }, {
+    type: "profile",
+    name: "New Name",
+    avatar: "🦉",
+    score: 1000000,
+    powerReady: true,
+  });
+  assert.deepEqual(result, { result: { updated: true } });
+  assert.equal(player.name, "New Name");
+  assert.equal(player.avatar, "🦉");
+  assert.equal(player.score, 80);
+  assert.equal(player.powerReady, false);
+});
