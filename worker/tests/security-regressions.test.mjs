@@ -205,26 +205,27 @@ test("leaving bomb holder transfers the bomb to a connected player", async () =>
   assert.deepEqual(state.orderIds, [next.id]);
 });
 
-test("unsupported hazards are rejected without consuming power", async () => {
+test("quiz sabotage consumes its earned charge and targets only the next round", async () => {
   const room = makeRoom();
   const player = { id: "attacker", connected: true, powerReady: true, powerCharge: 3 };
+  const target = { id: "target", connected: true, score: 100 };
   const state = {
-    players: [player],
+    players: [player, target],
     mode: "quiz",
     phase: "playing",
     round: 1,
+    hazards: {},
   };
   const result = await room.act(state, { id: player.id, role: "player" }, {
     type: "set-hazard",
-    target: "other",
+    target: target.id,
+    round: 2,
     hazardType: "steal",
   });
-  assert.deepEqual(result, {
-    error: "HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED",
-    status: 410,
-  });
-  assert.equal(player.powerReady, true);
-  assert.equal(player.powerCharge, 3);
+  assert.equal(result.result.scheduled, true);
+  assert.equal(player.powerReady, false);
+  assert.equal(player.powerCharge, 0);
+  assert.equal(state.hazards[2][0].type, "steal");
 });
 
 
