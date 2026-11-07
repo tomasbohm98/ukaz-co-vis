@@ -18,7 +18,7 @@ function normalizePlayers(players, totalRounds = 0) {
       score: Number.isFinite(Number(p.score)) ? Math.trunc(Number(p.score)) : 0,
       correctAnswers: Math.max(0, Math.trunc(Number(p.correctCount) || 0)),
       sabotagesUsed: Math.max(0, Math.trunc(Number(p.sabotagesUsed) || 0)),
-      roundsPlayed: Math.max(0, Math.trunc(Number(p.roundsPlayed) || Number(totalRounds) || 0)),
+      roundsPlayed: Math.max(0, Math.trunc(Number.isFinite(Number(p.roundsPlayed)) ? Number(p.roundsPlayed) : (Number(totalRounds) || 0))),
       mapPoints: Math.max(0, Math.trunc(Number(p.mapPointsThisGame) || 0)),
       mapHits: Math.max(0, Math.trunc(Number(p.mapHitsThisGame) || 0)),
       mapRounds: Math.max(0, Math.trunc(Number(p.mapRoundsThisGame) || 0))
