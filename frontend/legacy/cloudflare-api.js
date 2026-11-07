@@ -56,7 +56,7 @@
     clearRoom(code=roomCode){if(code)delete roomTokens[code];if(code===roomCode){roomCode=null;roomToken=null;}try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code:roomCode,token:roomToken,rooms:roomTokens}));}catch{}},
     get roomCode(){return roomCode;},
     async statsMe(){const identity=await ensureIdentity();return request("/api/stats/me",{token:identity});},
-    async recordMapResult(hits,points,category){const identity=await ensureIdentity();return request("/api/stats/map",{method:"POST",body:{hits,points,category},token:identity});},
+    async recordMapResult(){return {recorded:false,serverAuthoritative:true};},
     async leaderboard(limit=20){const identity=await ensureIdentity();return request("/api/stats/leaderboard?limit="+encodeURIComponent(limit),{token:identity});},
     profile:{
       async me(){const identity=await ensureIdentity();return request("/api/profile/me",{token:identity});},
