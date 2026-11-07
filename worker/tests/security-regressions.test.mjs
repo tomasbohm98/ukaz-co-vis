@@ -438,6 +438,8 @@ test("secret category is hidden from players in every public quiz field", async 
   assert.equal(playerBody.modeState.category, null);
   assert.equal(playerBody.question.category, null);
   assert.equal(playerBody.question.id, null);
+  assert.equal(Object.hasOwn(playerBody.question, "correct"), false);
+  assert.equal(Object.hasOwn(playerBody.question, "correctIndex"), false);
   assert.equal(Object.hasOwn(playerBody.settings, "categories"), false);
   assert.equal(JSON.stringify(playerBody).includes("Zeměpis"), false);
 
@@ -716,4 +718,39 @@ test("final duel locks out spectators and applies server-side final multipliers"
   assert.ok(finalistResult.gained > leaderResult.gained);
   assert.equal(state.roundHistory.length, 2);
   assert.equal(spectator.roundsPlayed, undefined);
+});
+
+
+test("server category vote automatically resolves and creates the next authoritative question", async () => {
+  const room = makeRoom();
+  const host = { id: "vote-host", name: "Host", connected: true, score: 0 };
+  const state = {
+    code: "ABC234",
+    status: "waiting",
+    phase: "lobby",
+    hostPlayerId: host.id,
+    players: [host],
+    mode: "quiz",
+    settings: {},
+    usedQuestions: [],
+  };
+  await room.act(state, { id: host.id, role: "host" }, {
+    type: "start",
+    mode: "quiz",
+    settings: {
+      timeLimit: 10,
+      rounds: 12,
+      categoryVote: true,
+      categories: ["Zeměpis"],
+    },
+  });
+  assert.equal(state.phase, "vote");
+  assert.deepEqual(state.voteOptions, ["Zeměpis"]);
+  state.voteDeadline = Date.now() - 1;
+  room.testValues.set("room", state);
+  await room.alarm();
+  const saved = room.testValues.get("room");
+  assert.equal(saved.phase, "playing");
+  assert.equal(saved.question.cat, "Zeměpis");
+  assert.ok(saved.endsAt > Date.now());
 });
