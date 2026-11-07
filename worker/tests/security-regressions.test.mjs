@@ -446,3 +446,143 @@ test("secret category is hidden from players in every public quiz field", async 
   assert.equal(hostBody.question.category, "Zeměpis");
   assert.equal(hostBody.question.id, "Zeměpis|Secret");
 });
+
+
+test("quiz sabotage is scheduled server-side and point transfers are authoritative", async () => {
+  const room = makeRoom();
+  const attacker = { id: "attacker", name: "Attacker", score: 80, connected: true, powerReady: true, powerCharge: 3 };
+  const target = { id: "target", name: "Target", score: 200, connected: true };
+  const state = {
+    players: [attacker, target],
+    mode: "quiz",
+    status: "playing",
+    phase: "playing",
+    round: 1,
+    settings: { rounds: 5, finalRounds: 0, categories: ["Zeměpis"], categoryVote: false, timeLimit: 10 },
+    question: { id: "q1", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 0 },
+    questionStartedAt: Date.now(),
+    endsAt: Date.now() + 10000,
+    answers: {},
+    usedQuestions: [],
+  };
+  const scheduled = await room.act(state, { id: attacker.id, role: "player" }, {
+    type: "set-hazard", target: target.id, round: 2, hazardType: "steal",
+  });
+  assert.equal(scheduled.result.scheduled, true);
+  assert.equal(attacker.powerReady, false);
+  assert.equal(attacker.powerCharge, 0);
+  assert.equal(attacker.sabotagesUsed, 1);
+
+  state.phase = "reveal";
+  const next = await room.act(state, { id: attacker.id, role: "host" }, { type: "next" });
+  assert.equal(next.error, undefined);
+  assert.equal(state.round, 2);
+  assert.equal(target.score, 150);
+  assert.equal(attacker.score, 130);
+  assert.equal(state.hazards[2][0].applied, true);
+});
+
+test("server shield blocks scheduled sabotage without transferring points", async () => {
+  const room = makeRoom();
+  const attacker = { id: "attacker", score: 80, connected: true, powerReady: true, powerCharge: 3 };
+  const target = { id: "target", score: 200, connected: true, shieldNextRound: true };
+  const state = {
+    players: [attacker, target],
+    mode: "quiz",
+    status: "playing",
+    phase: "playing",
+    round: 1,
+    settings: { rounds: 5, finalRounds: 0, categories: ["Zeměpis"], categoryVote: false, timeLimit: 10 },
+    question: { id: "q1", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 0 },
+    questionStartedAt: Date.now(),
+    endsAt: Date.now() + 10000,
+    answers: {},
+    usedQuestions: [],
+    hazards: { 2: [{ target: target.id, attackerId: attacker.id, type: "bomb" }] },
+  };
+  state.phase = "reveal";
+  await room.act(state, { id: attacker.id, role: "host" }, { type: "next" });
+  assert.equal(target.score, 200);
+  assert.equal(attacker.score, 80);
+  assert.equal(target.shieldNextRound, false);
+  assert.equal(target.shieldBlockedRound, 2);
+  assert.equal(state.hazards[2][0].blocked, true);
+});
+
+test("second chance is enforced by the server and only grants one retry", async () => {
+  const room = makeRoom();
+  const player = { id: "retry-player", score: 0, connected: true, secondChanceNextRound: true };
+  const state = {
+    players: [player],
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    settings: { timeLimit: 10, rounds: 5, finalRounds: 0, riskPoints: false },
+    question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 2 },
+    questionStartedAt: Date.now(),
+    endsAt: Date.now() + 10000,
+    answers: {},
+  };
+  const retry = await room.act(state, { id: player.id, role: "player" }, {
+    type: "answer", answerIndex: 0,
+  });
+  assert.equal(retry.result.secondChance, true);
+  assert.equal(state.answers[player.id], undefined);
+  const final = await room.act(state, { id: player.id, role: "player" }, {
+    type: "answer", answerIndex: 2,
+  });
+  assert.equal(final.result.waiting, false);
+  assert.equal(state.phase, "reveal");
+  assert.equal(player.secondChanceNextRound, false);
+  assert.equal(state.lastResult.results[0].correct, true);
+});
+
+test("freeze challenge must be completed on the server before answering", async () => {
+  const room = makeRoom();
+  const player = { id: "frozen-player", score: 0, connected: true, freezeRound: 1, freezeTaps: 0 };
+  const state = {
+    players: [player],
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    settings: { timeLimit: 10, rounds: 5, finalRounds: 0, riskPoints: false },
+    question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 0 },
+    questionStartedAt: Date.now(),
+    endsAt: Date.now() + 10000,
+    answers: {},
+  };
+  const blocked = await room.act(state, { id: player.id, role: "player" }, {
+    type: "answer", answerIndex: 0,
+  });
+  assert.equal(blocked.error, "FREEZE_NOT_BROKEN");
+  for (let i = 0; i < 14; i++) {
+    await room.act(state, { id: player.id, role: "player" }, { type: "freeze-tap" });
+  }
+  assert.equal(player.freezeSolvedRound, 1);
+  const accepted = await room.act(state, { id: player.id, role: "player" }, {
+    type: "answer", answerIndex: 0,
+  });
+  assert.equal(accepted.result.waiting, false);
+  assert.equal(state.phase, "reveal");
+});
+
+test("time sabotage is enforced against the individual player's deadline", async () => {
+  const room = makeRoom();
+  const now = Date.now();
+  const player = { id: "timed-player", score: 0, connected: true, timePenaltyRound: 1, timePenaltySeconds: 3 };
+  const state = {
+    players: [player],
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    settings: { timeLimit: 10, rounds: 5, finalRounds: 0, riskPoints: false },
+    question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 0 },
+    questionStartedAt: now - 8000,
+    endsAt: now + 2000,
+    answers: {},
+  };
+  const expired = await room.act(state, { id: player.id, role: "player" }, {
+    type: "answer", answerIndex: 0,
+  });
+  assert.equal(expired.error, "TIME_EXPIRED");
+});
