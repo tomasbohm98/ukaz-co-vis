@@ -48,7 +48,7 @@ if (/firebase-(app|database)-compat\.js|firebase\.initializeApp|firebaseConfig/i
 if (!legacyHtml.includes('src="./cloudflare-api.js"')) {
   throw new Error("Legacy frontend is missing its explicit Cloudflare API client");
 }
-if (legacyHtml.includes("cloudflare-db-client.js") || legacyHtml.includes("UKAZ_CLOUDFLARE_DB_URL")) {
+if (legacyHtml.includes("const QUESTIONS_BY_CAT = {") || legacyHtml.includes("Které pohoří je nejdelším souvislým horským pásmem na souši?")) {\n  throw new Error("Legacy frontend still contains the server-side quiz question bank or answer-key source");\n}\nif (legacyHtml.includes("cloudflare-db-client.js") || legacyHtml.includes("UKAZ_CLOUDFLARE_DB_URL")) {
   throw new Error("Legacy frontend still references the removed database compatibility client");
 }
 const remainingRefs = (legacyHtml.match(/db\.ref\s*\(/g) || []).length;
