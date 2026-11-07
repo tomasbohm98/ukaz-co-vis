@@ -30,6 +30,8 @@ jobs:
         run: node --test tests/cloudflare-api.test.mjs
       - name: Run authoritative game tests
         run: node --test tests/worker.test.mjs
+      - name: Run additional security regression tests
+        run: node --test worker/tests/*.test.mjs
       - name: Run D1 completion persistence tests
         run: node --test tests/results.test.mjs
       - name: Run persistent identity tests
