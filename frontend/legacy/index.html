@@ -4714,7 +4714,7 @@ async function attachClassicQuizListeners(code){
   });
   listenReactions(code,showReactionToast);
 }
-async function createRoom(){
+createRoom=async function(){
   if(!cloudflareReady)throw new Error("Cloudflare Worker není dostupný.");
   isHost=true;soloHostMode=false;myName=(myName||localStorage.getItem("ukazCoNevisPlayerName")||"Moderátor").trim();
   const created=await window.ukazCloudflareAPI.createRoom(myName);
@@ -4725,7 +4725,7 @@ async function createRoom(){
   el("host-code-display").textContent=roomCode;renderQRCode("host-qr",joinUrlForCode(roomCode));showScreen("host-lobby-screen");
   await attachClassicQuizListeners(roomCode);
   return created;
-}
+};
 enterRoomAsPlayer=async function(code,name,avatar){
   const joined=await window.ukazCloudflareAPI.joinRoom(code,name);
   myName=name;roomCode=code;myId=joined.playerId;isHost=false;soloHostMode=false;isKicked=false;everSeenSelf=false;
