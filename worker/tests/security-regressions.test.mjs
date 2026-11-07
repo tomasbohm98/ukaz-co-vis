@@ -515,13 +515,13 @@ test("server shield blocks scheduled sabotage without transferring points", asyn
 
 test("second chance is enforced by the server and only grants one retry", async () => {
   const room = makeRoom();
-  const player = { id: "retry-player", score: 0, connected: true, secondChanceNextRound: true };
+  const player = { id: "retry-player", score: 100, connected: true, secondChanceNextRound: true, powerReady: true, powerCharge: 3 };
   const state = {
     players: [player],
     mode: "quiz",
     phase: "playing",
     round: 1,
-    settings: { timeLimit: 10, rounds: 5, finalRounds: 0, riskPoints: false },
+    settings: { timeLimit: 10, rounds: 5, finalRounds: 0, riskPoints: true },
     question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 2 },
     questionStartedAt: Date.now(),
     endsAt: Date.now() + 10000,
@@ -532,6 +532,8 @@ test("second chance is enforced by the server and only grants one retry", async 
   });
   assert.equal(retry.result.secondChance, true);
   assert.equal(state.answers[player.id], undefined);
+  assert.equal((await room.act(state, { id: player.id, role: "player" }, { type: "set-risk", stake: 50 })).error, "ALREADY_ANSWERED");
+  assert.equal((await room.act(state, { id: player.id, role: "player" }, { type: "activate-power" })).error, "POWER_NOT_READY");
   const final = await room.act(state, { id: player.id, role: "player" }, {
     type: "answer", answerIndex: 2,
   });
