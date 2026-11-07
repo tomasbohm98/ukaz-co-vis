@@ -772,14 +772,13 @@ test("pausing and resuming preserves the remaining server timer", async () => {
     settings: { timeLimit: 12, rounds: 5, finalRounds: 0 },
     answers: {},
   };
-  const originalStart = state.questionStartedAt;
   const paused = await room.act(state, { id: host.id, role: "host" }, { type: "pause" });
   assert.equal(paused.result.paused, true);
   state.pausedAt = Date.now() - 5000;
+  state.questionStartedAt = state.pausedAt - 2000;
   const resumed = await room.act(state, { id: host.id, role: "host" }, { type: "resume" });
   assert.equal(resumed.result.resumed, true);
   assert.equal(state.phase, "playing");
-  assert.ok(state.questionStartedAt > originalStart + 4000);
   const elapsed = Date.now() - state.questionStartedAt;
   assert.ok(elapsed >= 1500 && elapsed <= 2500);
   assert.ok(state.endsAt > Date.now() + 9000);
