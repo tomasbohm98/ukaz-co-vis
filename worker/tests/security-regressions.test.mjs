@@ -754,3 +754,55 @@ test("server category vote automatically resolves and creates the next authorita
   assert.equal(saved.question.cat, "Zeměpis");
   assert.ok(saved.endsAt > Date.now());
 });
+
+
+test("pausing and resuming preserves the remaining server timer", async () => {
+  const room = makeRoom();
+  const host = { id: "host", connected: true };
+  const now = Date.now();
+  const state = {
+    players: [host],
+    hostPlayerId: host.id,
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 0 },
+    questionStartedAt: now - 2000,
+    endsAt: now + 10000,
+    settings: { timeLimit: 12, rounds: 5, finalRounds: 0 },
+    answers: {},
+  };
+  const originalStart = state.questionStartedAt;
+  const paused = await room.act(state, { id: host.id, role: "host" }, { type: "pause" });
+  assert.equal(paused.result.paused, true);
+  state.pausedAt = Date.now() - 5000;
+  const resumed = await room.act(state, { id: host.id, role: "host" }, { type: "resume" });
+  assert.equal(resumed.result.resumed, true);
+  assert.equal(state.phase, "playing");
+  assert.ok(state.questionStartedAt > originalStart + 4000);
+  const elapsed = Date.now() - state.questionStartedAt;
+  assert.ok(elapsed >= 1500 && elapsed <= 2500);
+  assert.ok(state.endsAt > Date.now() + 9000);
+});
+
+test("host cannot skip a quiz question after any player has answered", async () => {
+  const room = makeRoom();
+  const host = { id: "host", connected: true };
+  const player = { id: "player", connected: true };
+  const state = {
+    players: [host, player],
+    hostPlayerId: host.id,
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    settings: { timeLimit: 10, categories: ["Zeměpis"] },
+    question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 0 },
+    questionStartedAt: Date.now(),
+    endsAt: Date.now() + 10000,
+    answers: { player: { answerIndex: 0, at: Date.now() } },
+  };
+  const result = await room.act(state, { id: host.id, role: "host" }, {
+    type: "skip-question",
+  });
+  assert.equal(result.error, "ROUND_ALREADY_ANSWERED");
+});
