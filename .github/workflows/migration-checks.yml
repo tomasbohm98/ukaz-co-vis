@@ -24,6 +24,8 @@ jobs:
           node --check worker/stats.js
           node --check worker/profile.js
           node --check worker/identity.js
+      - name: Validate Wrangler D1 configuration
+        run: node --test tests/wrangler-config.test.mjs
       - name: Check primary and legacy frontend migration
         run: node tests/check-frontend.mjs
       - name: Test legacy Cloudflare API client
