@@ -3147,12 +3147,7 @@ function loadPlayerQuestionUI(){
     if(myHazard && (myHazard.type==='shuffle' || myHazard.type==='chaos')) order = shuffleArray([0,1,2,3]);
     myHazardShuffle = (myHazard && (myHazard.type==='shuffle' || myHazard.type==='chaos')) ? order : null;
 
-    let scoreChanged = shieldBlocked;
-    if(myHazard && myHazard.type==='steal'){ me.score = Math.max(0, me.score - STEAL_AMOUNT); scoreChanged = true; }
-    if(myOutgoingSteal){ me.score += STEAL_AMOUNT; scoreChanged = true; }
-    if(myHazard && myHazard.type==='bomb'){ me.score = Math.max(0, me.score - BOMB_AMOUNT); scoreChanged = true; }
-    if(myOutgoingBomb){ me.score += BOMB_AMOUNT; scoreChanged = true; }
-    if(scoreChanged){ await setPlayer(roomCode, myId, me); updatePlayerStatsUI(); }
+    updatePlayerStatsUI(); // All sabotage point transfers were already applied by the server.
 
     if(myHazard && myHazard.type==='shuffle') feedbackShuffle();
     if(myHazard && myHazard.type==='steal') feedbackSteal();
@@ -4644,7 +4639,11 @@ function quizPlayersFromServer(state){
     ...p,power:p.powerCharge||0,lastAnsweredRound:p.answeredThisRound?(state.round||0):(p.lastAnsweredRound??-1),
     powerReady:!!p.powerReady,powerPlayActive:!!p.powerPlayActive,powerPlays:p.powerPlays||0,
     lastChoice:p.lastChoice??-1,lastGained:p.lastGained||0,lastCorrect:!!p.lastCorrect,
-    fastestCorrectMs:p.fastestCorrectMs??null,sabotagesUsed:p.sabotagesUsed||0
+    fastestCorrectMs:p.fastestCorrectMs??null,sabotagesUsed:p.sabotagesUsed||0,
+    timePenaltyRound:p.timePenaltyRound,timePenaltySeconds:p.timePenaltySeconds||0,
+    shieldNextRound:!!p.shieldNextRound||p.shieldBlockedRound===state.round,
+    secondChanceNextRound:!!p.secondChanceNextRound,secondChanceUsedThisRound:!!p.secondChanceUsedThisRound,
+    secondChanceWrongIndex:p.secondChanceWrongIndex,freezeRound:p.freezeRound,freezeTaps:p.freezeTaps||0,freezeSolvedRound:p.freezeSolvedRound
   }));
 }
 function applyQuizServerState(state){
@@ -4820,6 +4819,11 @@ submitAnswer=async function(choiceIdx){
   buttons.forEach(btn=>{btn.disabled=true;const m=btn.className.match(/opt-(\d)/);if(m){if(Number(m[1])===choiceIdx)btn.classList.add("chosen");else btn.classList.add("dim");}});
   try{
     const response=await window.ukazCloudflareAPI.room.answer(choiceIdx);
+    if(response.result&&response.result.secondChance){
+      buttons.forEach(btn=>{const match=btn.className.match(/opt-(\d)/);const idx=match?Number(match[1]):-1;btn.disabled=idx===choiceIdx;if(idx===choiceIdx){btn.classList.add("dim");btn.style.opacity=".35";}});
+      const toast=el("p-combo-toast");toast.textContent="↩️ DRUHÁ ŠANCE — ZKUS JINOU ODPOVĚĎ";toast.classList.add("show");
+      return;
+    }
     if(response.result&&response.result.waiting){
       el("p-shape-grid").style.display="none";el("p-wait-panel").style.display="flex";
       el("p-wait-panel").querySelector(".wait-title").textContent="Odpovězeno!";
@@ -4842,9 +4846,31 @@ if(quizPowerSelf)quizPowerSelf.addEventListener("click",async()=>{
   try{await window.ukazCloudflareAPI.room.activatePower();el("p-power-choice").style.display="none";}
   catch(error){alert("Power se nepodařilo aktivovat: "+error.message);}
 });
-for(const id of ["pc-shield-btn","pc-second-chance-btn","pc-sabotage-btn"]){const button=el(id);if(button)button.hidden=true;}
-const typeStep=el("p-power-choice-typestep"),targetStep=el("p-power-choice-step2");
-if(typeStep)typeStep.hidden=true;if(targetStep)targetStep.hidden=true;
+const shieldPowerButton=el("pc-shield-btn");
+if(shieldPowerButton)shieldPowerButton.addEventListener("click",async()=>{
+  try{await window.ukazCloudflareAPI.room.action("activate-shield");el("p-power-choice").style.display="none";}
+  catch(error){alert("Štít se nepodařilo aktivovat: "+error.message);}
+});
+const secondChancePowerButton=el("pc-second-chance-btn");
+if(secondChancePowerButton)secondChancePowerButton.addEventListener("click",async()=>{
+  try{await window.ukazCloudflareAPI.room.action("activate-second-chance");el("p-power-choice").style.display="none";}
+  catch(error){alert("Druhou šanci se nepodařilo aktivovat: "+error.message);}
+});
+startFreezeChallenge=function(){
+  const REQUIRED_TAPS=14;let taps=Number(me&&me.freezeTaps)||0;
+  const overlay=el("p-freeze-overlay"),progress=el("p-freeze-progress"),tapBtn=el("p-freeze-tap-btn");
+  overlay.classList.add("show");progress.style.width=Math.min(100,Math.round(taps/REQUIRED_TAPS*100))+"%";
+  tapBtn.onclick=async()=>{
+    tapBtn.disabled=true;
+    try{
+      const result=await window.ukazCloudflareAPI.room.action("freeze-tap");
+      taps=result.result&&result.result.taps||taps+1;
+      progress.style.width=Math.min(100,Math.round(taps/REQUIRED_TAPS*100))+"%";
+      if(result.result&&result.result.solved){overlay.classList.remove("show");tapBtn.disabled=false;}
+      else tapBtn.disabled=false;
+    }catch(error){tapBtn.disabled=false;console.warn("Freeze challenge:",error);}
+  };
+};
 startRematch=async function(){
   const oldCode=roomCode;el("host-rematch-btn").disabled=true;
   try{
