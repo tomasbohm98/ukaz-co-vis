@@ -20,8 +20,9 @@ function fakeDb(){
         if(sql.startsWith("INSERT INTO players"))players.set(args[0],{id:args[0],display_name:"Hráč",normalized_name:args[1]});
         else if(sql.startsWith("INSERT INTO player_stats"))stats.add(args[0]);
         else if(sql.startsWith("INSERT INTO player_identities"))identities.set(args[0],{player_id:args[1],revoked_at:null});
-        else if(sql.startsWith("UPDATE player_identities")){const row=identities.get(args[0]);if(row)row.last_seen_at="now"}
-        return {success:true};
+        else if(sql.startsWith("UPDATE player_identities")){const row=identities.get(args[0]);if(row)row.last_seen_at="now";return {success:true,meta:{changes:row?1:0}}}
+        else if(sql.startsWith("UPDATE players")){const row=players.get(args[0]);if(row)row.last_seen_at="now"}
+        return {success:true,meta:{changes:0}};
       }
     };
   }
