@@ -20,7 +20,7 @@ The retired generic Realtime Database compatibility Worker, its Durable Object b
 - `GAME_ROOMS` — Durable Object namespace for authoritative room state.
 - `DB` — D1 database binding required by identity, profile, custom-question and persistent-statistics routes.
 
-The production `wrangler.toml` does not yet contain a verified D1 database binding. The staging configuration deliberately contains a non-deployable placeholder until a real database is provisioned. Do not deploy either configuration until the target Cloudflare resources and Durable Object migration history have been checked.
+Both Wrangler configurations now declare the required `DB` D1 binding and migrations directory. The production `wrangler.toml` intentionally uses `CREATE_D1_DATABASE_FIRST` as a non-deployable placeholder because no real database ID is available in this repository session. Create the database and replace that value before deployment. The staging configuration also has its own placeholder. Do not deploy until the target Cloudflare resources and Durable Object migration history have been checked.
 
 ## Release status
 
