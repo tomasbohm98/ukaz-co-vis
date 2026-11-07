@@ -2570,6 +2570,8 @@ el('go-solo').addEventListener('click', ()=> showScreen('solo-create-screen'));
 /* ---------------- CREATE ROOM (host) ---------------- */
 async function createRoom(){
   if(!cloudflareReady) return;
+  alert('Klasický online kvíz je dočasně vypnutý. Jeho klientská herní logika ještě není převedena na autoritativní Cloudflare engine. Použij samostatné serverové režimy.');
+  return null;
   isHost = true; soloHostMode = false;
   myName = (myName || localStorage.getItem('ukazCoNevisPlayerName') || 'Moderátor').trim();
   const created = await window.ukazCloudflareAPI.createRoom(myName);
@@ -2603,9 +2605,10 @@ async function startRematch(){
 
 el('solo-create-confirm').addEventListener('click', async ()=>{
   if(!cloudflareReady) return;
-  const name = el('solo-name-input').value.trim();
   const errEl = el('solo-error');
-  errEl.textContent = '';
+  errEl.textContent = 'Klasický sólo kvíz je dočasně vypnutý, dokud nebude jeho bodování a průběh kompletně řídit Cloudflare.';
+  return;
+  const name = el('solo-name-input').value.trim();
   if(!name){ errEl.textContent = 'Zadej prosím jméno.'; return; }
   el('solo-create-confirm').disabled = true;
 
@@ -2671,10 +2674,11 @@ function buildMetaFromLocals(){
 /* ---------------- JOIN ROOM (player) ---------------- */
 el('join-confirm').addEventListener('click', async ()=>{
   if(!cloudflareReady) return;
+  const errEl = el('join-error');
+  errEl.textContent = 'Připojení ke klasickému online kvízu je dočasně vypnuté. Tento starší klient ještě není propojený s autoritativním Cloudflare enginem.';
+  return;
   const code = el('join-code-input').value.trim().toUpperCase();
   const name = el('join-name-input').value.trim();
-  const errEl = el('join-error');
-  errEl.textContent = '';
   if(!code || code.length!==6){ errEl.textContent = 'Zadej platný 6znakový kód.'; return; }
   if(!name){ errEl.textContent = 'Zadej prosím jméno.'; return; }
 
