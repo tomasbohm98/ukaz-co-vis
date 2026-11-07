@@ -4236,6 +4236,18 @@ startFreezeChallenge=function(){
 const oldRematchButton=el("host-rematch-btn");
 const freshRematchButton=oldRematchButton.cloneNode(true);
 oldRematchButton.parentNode.replaceChild(freshRematchButton,oldRematchButton);
+renderHostAnsweredCount=function(players){
+  const active=isFinalRound&&duelPlayerIds.length===2?players.filter(p=>duelPlayerIds.includes(p.id)):players;
+  const answered=active.filter(p=>p.lastAnsweredRound===round).length;
+  el("h-answered-count").textContent=answered;
+  el("h-players-count").textContent=active.length;
+  const stripWrap=el("h-question-portraits");
+  if(stripWrap)stripWrap.innerHTML=players.map(p=>{
+    const eligible=!isFinalRound||duelPlayerIds.length!==2||duelPlayerIds.includes(p.id);
+    const done=eligible&&p.lastAnsweredRound===round;
+    return '<div class="pf-wrap">'+avatarFigureHtml(p.avatar,"md",done?"lit":"dim")+'<div class="pf-name">'+escapeHtml(p.name)+'</div></div>';
+  }).join("");
+};
 startRematch=async function(){
   const oldCode=roomCode;el("host-rematch-btn").disabled=true;
   try{
