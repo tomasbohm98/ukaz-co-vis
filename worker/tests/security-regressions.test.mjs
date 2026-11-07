@@ -397,14 +397,24 @@ test("quiz score is calculated by the server and post-answer risk or power chang
 
 test("secret category is hidden from players in every public quiz field", async () => {
   const room = makeRoom();
+  const playerToken = "c".repeat(64);
+  const hostToken = "d".repeat(64);
   const state = {
     code: "ABC234",
     status: "playing",
     mode: "quiz",
     phase: "playing",
     round: 1,
+    hostHash: await room.hash(hostToken),
+    hostPlayerId: "host",
+    displayHash: null,
     settings: { secretCategory: true, categories: ["Zeměpis"] },
-    players: [{ id: "player", connected: true, score: 0 }],
+    players: [{
+      id: "player",
+      tokenHash: await room.hash(playerToken),
+      connected: true,
+      score: 0,
+    }],
     question: {
       id: "Zeměpis|Secret",
       cat: "Zeměpis",
@@ -415,16 +425,24 @@ test("secret category is hidden from players in every public quiz field", async 
     category: "Zeměpis",
     answers: {},
   };
-  const playerState = (await import("../worker.js")).default;
-  assert.ok(playerState);
-  const visible = JSON.parse(JSON.stringify((await import("../worker.js")).GameRoom ? {
-    question: null,
-  } : {}));
-  const playerRoom = room;
-  const response = await playerRoom.fetch(new Request("https://room/state", {
-    headers: { authorization: "Bearer " + "a".repeat(64) },
+  room.testValues.set("room", state);
+
+  const playerResponse = await room.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + playerToken },
   }));
-  assert.equal(response.status, 404);
-  const { safeRoom } = await import("../worker.js");
-  assert.ok(safeRoom);
+  const playerBody = await playerResponse.json();
+  assert.equal(playerResponse.status, 200);
+  assert.equal(playerBody.category, null);
+  assert.equal(playerBody.modeState.category, null);
+  assert.equal(playerBody.question.category, null);
+  assert.equal(playerBody.question.id, null);
+  assert.equal(Object.hasOwn(playerBody.settings, "categories"), false);
+  assert.equal(JSON.stringify(playerBody).includes("Zeměpis"), false);
+
+  const hostResponse = await room.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + hostToken },
+  }));
+  const hostBody = await hostResponse.json();
+  assert.equal(hostBody.question.category, "Zeměpis");
+  assert.equal(hostBody.question.id, "Zeměpis|Secret");
 });
