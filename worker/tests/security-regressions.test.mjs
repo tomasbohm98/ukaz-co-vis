@@ -623,7 +623,7 @@ test("classic quiz starts with only the host-selected categories and server-owne
 
 test("custom quiz questions are loaded from D1 for the host, not from browser payloads", async () => {
   const room = makeRoom();
-  const host = { id: "host-id", name: "Host", connected: true, score: 0 };
+  const host = { id: "00000000-0000-4000-8000-000000000001", name: "Host", connected: true, score: 0 };
   let boundId = null;
   room.env.DB = {
     prepare(sql) {
