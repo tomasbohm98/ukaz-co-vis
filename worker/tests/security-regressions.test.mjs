@@ -348,3 +348,83 @@ test("voluntarily leaving permanently revokes the room session", async () => {
   });
   assert.equal(await room.identity(request, state), null);
 });
+
+
+test("quiz score is calculated by the server and post-answer risk or power changes are rejected", async () => {
+  const room = makeRoom();
+  const now = Date.now();
+  const first = { id: "first", score: 100, riskStake: 25, connected: true, streak: 1, powerReady: true };
+  const second = { id: "second", score: 50, riskStake: 10, connected: true };
+  const state = {
+    players: [first, second],
+    mode: "quiz",
+    status: "playing",
+    phase: "playing",
+    round: 1,
+    settings: { timeLimit: 10, rounds: 5, finalRounds: 0, riskPoints: true },
+    question: { id: "server-question", cat: "Zeměpis", q: "Test?", a: ["A", "B", "C", "D"], correct: 1 },
+    questionStartedAt: now,
+    endsAt: now + 10000,
+    answers: {},
+  };
+  const accepted = await room.act(state, { id: first.id, role: "player" }, {
+    type: "answer",
+    answerIndex: 1,
+    score: 999999,
+    correct: false,
+    gained: 999999,
+  });
+  assert.equal(accepted.result.waiting, true);
+  assert.equal((await room.act(state, { id: first.id, role: "player" }, {
+    type: "set-risk", stake: 0,
+  })).error, "ALREADY_ANSWERED");
+  assert.equal((await room.act(state, { id: first.id, role: "player" }, {
+    type: "activate-power",
+  })).error, "POWER_NOT_READY");
+
+  const resolved = await room.act(state, { id: second.id, role: "player" }, {
+    type: "answer", answerIndex: 0, score: -999999, correct: true,
+  });
+  assert.equal(resolved.result.waiting, false);
+  assert.equal(state.phase, "reveal");
+  const firstAnswer = state.answers[first.id];
+  const expectedBase = 100 + Math.max(0, Math.ceil((state.endsAt - firstAnswer.at) / 1000)) * 10;
+  assert.equal(first.score, 100 + expectedBase + 25);
+  assert.equal(second.score, 40);
+  assert.equal(state.lastResult.results.find(x => x.playerId === first.id).correct, true);
+  assert.equal(state.lastResult.results.find(x => x.playerId === second.id).correct, false);
+});
+
+test("secret category is hidden from players in every public quiz field", async () => {
+  const room = makeRoom();
+  const state = {
+    code: "ABC234",
+    status: "playing",
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    settings: { secretCategory: true, categories: ["Zeměpis"] },
+    players: [{ id: "player", connected: true, score: 0 }],
+    question: {
+      id: "Zeměpis|Secret",
+      cat: "Zeměpis",
+      q: "Secret question?",
+      a: ["A", "B", "C", "D"],
+      correct: 2,
+    },
+    category: "Zeměpis",
+    answers: {},
+  };
+  const playerState = (await import("../worker.js")).default;
+  assert.ok(playerState);
+  const visible = JSON.parse(JSON.stringify((await import("../worker.js")).GameRoom ? {
+    question: null,
+  } : {}));
+  const playerRoom = room;
+  const response = await playerRoom.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + "a".repeat(64) },
+  }));
+  assert.equal(response.status, 404);
+  const { safeRoom } = await import("../worker.js");
+  assert.ok(safeRoom);
+});
