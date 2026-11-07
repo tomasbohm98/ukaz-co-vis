@@ -1,5 +1,5 @@
 /* UKAŽ, CO VÍŠ! — Cloudflare authoritative game engine
- * API v1.1.0 | Workers + Durable Objects
+ * API v1.2.0 | Workers + Durable Objects
  *
  * Cloudflare is the target and sole backend for the finished game.
  * Legacy client-controlled classic state is disabled. Only typed Worker actions may
@@ -14,7 +14,7 @@ import { QUESTIONS_BY_CAT, ANAGRAM_PROMPTS, MAP_PLACES_DB } from "./content.js";
 import { handleCustomQuestionRequest } from "./custom-questions.js";
 import { handleProfileRequest } from "./profile.js";
 
-const API_VERSION = "1.1.0";
+const API_VERSION = "1.2.0";
 const MAX_PLAYERS = 20;
 const MAX_BODY_BYTES = 16_384;
 const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
