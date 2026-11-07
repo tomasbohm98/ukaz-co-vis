@@ -4661,7 +4661,10 @@ function applyQuizServerState(state){
       correctCount:self.correctCount||0,power:self.powerCharge||0,powerReady:!!self.powerReady,
       powerPlayActive:!!self.powerPlayActive,powerPlays:self.powerPlays||0,riskStake:self.riskStake||0,
       lastAnsweredRound:self.lastAnsweredRound??-1,lastChoice:self.lastChoice??-1,lastGained:self.lastGained||0,
-      lastCorrect:!!self.lastCorrect,fastestCorrectMs:self.fastestCorrectMs??null,sabotagesUsed:self.sabotagesUsed||0});
+      lastCorrect:!!self.lastCorrect,fastestCorrectMs:self.fastestCorrectMs??null,sabotagesUsed:self.sabotagesUsed||0,
+      timePenaltyRound:self.timePenaltyRound,timePenaltySeconds:self.timePenaltySeconds||0,shieldNextRound:!!self.shieldNextRound,
+      secondChanceNextRound:!!self.secondChanceNextRound,secondChanceUsedThisRound:!!self.secondChanceUsedThisRound,
+      secondChanceWrongIndex:self.secondChanceWrongIndex,freezeRound:self.freezeRound,freezeTaps:self.freezeTaps||0,freezeSolvedRound:self.freezeSolvedRound});
     currentRiskStake=me.riskStake||0;
   }}
   if(onClassicMeta)onClassicMeta(meta);
