@@ -138,3 +138,87 @@ test("client-submitted map statistics endpoint is permanently rejected", async (
     error: "SERVER_AUTHORITATIVE_ONLY",
   });
 });
+
+
+test("drawing author cannot guess their own prompt", async () => {
+  const room = makeRoom();
+  const drawer = { id: "drawer", score: 0, connected: true };
+  const state = {
+    players: [drawer],
+    mode: "drawing",
+    phase: "playing",
+    drawerId: drawer.id,
+    answer: "Praha",
+    endsAt: Date.now() + 30000,
+    guesses: [],
+  };
+  const result = await room.act(state, { id: drawer.id, role: "player" }, {
+    type: "drawing-guess",
+    text: "Praha",
+  });
+  assert.deepEqual(result, { error: "DRAWER_CANNOT_GUESS", status: 403 });
+  assert.equal(drawer.score, 0);
+});
+
+test("anagram and drawing guesses are limited to three attempts per round", async () => {
+  const room = makeRoom();
+  const player = { id: "guesser", score: 0, connected: true };
+  const state = {
+    players: [player],
+    mode: "anagram",
+    phase: "playing",
+    answer: "Praha",
+    endsAt: Date.now() + 30000,
+    guesses: [
+      { playerId: player.id, text: "Brno", correct: false },
+      { playerId: player.id, text: "Ostrava", correct: false },
+      { playerId: player.id, text: "Plzeň", correct: false },
+    ],
+  };
+  const result = await room.act(state, { id: player.id, role: "player" }, {
+    type: "anagram-guess",
+    text: "Praha",
+  });
+  assert.deepEqual(result, { error: "GUESS_ATTEMPTS_EXHAUSTED", status: 429 });
+  assert.equal(player.score, 0);
+});
+
+test("leaving bomb holder transfers the bomb to a connected player", async () => {
+  const room = makeRoom();
+  const holder = { id: "holder", connected: true };
+  const next = { id: "next", connected: true };
+  const state = {
+    players: [holder, next],
+    mode: "bomb",
+    phase: "playing",
+    holderId: holder.id,
+    orderIds: [holder.id, next.id],
+  };
+  const result = await room.act(state, { id: holder.id, role: "player" }, { type: "leave" });
+  assert.deepEqual(result, { result: { left: true } });
+  assert.equal(holder.connected, false);
+  assert.equal(state.holderId, next.id);
+  assert.deepEqual(state.orderIds, [next.id]);
+});
+
+test("unsupported hazards are rejected without consuming power", async () => {
+  const room = makeRoom();
+  const player = { id: "attacker", connected: true, powerReady: true, powerCharge: 3 };
+  const state = {
+    players: [player],
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+  };
+  const result = await room.act(state, { id: player.id, role: "player" }, {
+    type: "set-hazard",
+    target: "other",
+    hazardType: "steal",
+  });
+  assert.deepEqual(result, {
+    error: "HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED",
+    status: 410,
+  });
+  assert.equal(player.powerReady, true);
+  assert.equal(player.powerCharge, 3);
+});
