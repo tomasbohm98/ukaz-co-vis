@@ -282,8 +282,8 @@ test("players who leave cannot continue reading room state", async () => {
   const response = await room.fetch(new Request("https://room/state", {
     headers: { authorization: "Bearer " + token },
   }));
-  assert.equal(response.status, 403);
-  assert.equal((await response.json()).error, "PLAYER_DISCONNECTED");
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error, "UNAUTHORIZED");
 });
 
 test("Worker CORS preflight allows profile and custom-question methods", async () => {
