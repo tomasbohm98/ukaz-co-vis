@@ -2531,8 +2531,7 @@ function loadPlayerQuestionUI(){
     });
 
     if(myHazard && myHazard.type==='half'){
-      const wrongButtons=[...grid.querySelectorAll('.shape-btn')].filter(b=>Number((b.className.match(/opt-(\d)/)||[])[1])!==item.correct);
-      shuffleArray(wrongButtons).slice(0,2).forEach(b=>b.style.display='none');
+      (me.hiddenAnswerIndices||[]).forEach(index=>{const button=grid.querySelector('.opt-'+index);if(button)button.style.display='none';});
       feedbackFlash();
     }
     if(myHazard && myHazard.type==='freeze') startFreezeChallenge();
@@ -4004,7 +4003,7 @@ function quizPlayersFromServer(state){
     timePenaltyRound:p.timePenaltyRound,timePenaltySeconds:p.timePenaltySeconds||0,
     shieldNextRound:!!p.shieldNextRound||p.shieldBlockedRound===state.round,
     secondChanceNextRound:!!p.secondChanceNextRound,secondChanceUsedThisRound:!!p.secondChanceUsedThisRound,
-    secondChanceWrongIndex:p.secondChanceWrongIndex,freezeRound:p.freezeRound,freezeTaps:p.freezeTaps||0,freezeSolvedRound:p.freezeSolvedRound
+    secondChanceWrongIndex:p.secondChanceWrongIndex,freezeRound:p.freezeRound,freezeTaps:p.freezeTaps||0,freezeSolvedRound:p.freezeSolvedRound,hiddenAnswerIndices:p.hiddenAnswerIndices||[]
   }));
 }
 function applyQuizServerState(state){
@@ -4025,7 +4024,7 @@ function applyQuizServerState(state){
       lastCorrect:!!self.lastCorrect,fastestCorrectMs:self.fastestCorrectMs??null,sabotagesUsed:self.sabotagesUsed||0,
       timePenaltyRound:self.timePenaltyRound,timePenaltySeconds:self.timePenaltySeconds||0,shieldNextRound:!!self.shieldNextRound,
       secondChanceNextRound:!!self.secondChanceNextRound,secondChanceUsedThisRound:!!self.secondChanceUsedThisRound,
-      secondChanceWrongIndex:self.secondChanceWrongIndex,freezeRound:self.freezeRound,freezeTaps:self.freezeTaps||0,freezeSolvedRound:self.freezeSolvedRound});
+      secondChanceWrongIndex:self.secondChanceWrongIndex,freezeRound:self.freezeRound,freezeTaps:self.freezeTaps||0,freezeSolvedRound:self.freezeSolvedRound,hiddenAnswerIndices:self.hiddenAnswerIndices||[]});
     currentRiskStake=me.riskStake||0;
   }}
   if(onClassicMeta)onClassicMeta(meta);
