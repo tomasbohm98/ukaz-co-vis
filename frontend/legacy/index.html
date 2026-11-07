@@ -1533,7 +1533,7 @@ async function updatePlayerStats(){
   try{
     const result=await window.ukazCloudflareAPI.statsMe();
     const stats=result&&result.stats?result.stats:{};
-    return {prev:stats,updated:stats,recorded:false};
+    return {prev:me&&me.statsBeforeGame?me.statsBeforeGame:stats,updated:stats,recorded:false};
   }catch(error){console.warn("Cloudflare stats:",error.message);return null;}
 }
 async function getHazardsOnce(code, round){
@@ -4060,6 +4060,7 @@ setPlayer=async function(code,pid,data){
 async function loadQuizUnlocks(name){
   try{
     const stats=await fetchStatsFor(name);
+    if(me)me.statsBeforeGame=stats;
     const reward=getAchievementsFor(stats).find(a=>a.reward&&a.reward.type==="sabotage");
     if(me){me.unlockedSabotageType=reward?reward.reward.value:null;me.unlockedSabotageLabel=reward?reward.reward.label:null;}
   }catch(error){if(me){me.unlockedSabotageType=null;me.unlockedSabotageLabel=null;}}
