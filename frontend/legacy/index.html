@@ -4057,6 +4057,13 @@ setPlayer=async function(code,pid,data){
   if(Object.keys(profile).length)return window.ukazCloudflareAPI.room.action("profile",profile,code);
   return {updated:true,serverAuthoritative:true};
 };
+async function loadQuizUnlocks(name){
+  try{
+    const stats=await fetchStatsFor(name);
+    const reward=getAchievementsFor(stats).find(a=>a.reward&&a.reward.type==="sabotage");
+    if(me){me.unlockedSabotageType=reward?reward.reward.value:null;me.unlockedSabotageLabel=reward?reward.reward.label:null;}
+  }catch(error){if(me){me.unlockedSabotageType=null;me.unlockedSabotageLabel=null;}}
+}
 async function attachClassicQuizListeners(code){
   listenMeta(code,meta=>{
     if(!meta)return;
@@ -4082,6 +4089,7 @@ createRoom=async function(){
   roomCode=created.roomCode;myId=created.playerId;phase="lobby";round=0;isKicked=false;everSeenSelf=false;
   me={id:myId,name:myName,avatar:selectedAvatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
   await setPlayer(roomCode,myId,me);
+  await loadQuizUnlocks(myName);
   h_usedQuestionKeys=[];h_lastCategory=null;h_createdAt=Date.now();myLastNonce=-1;
   el("host-code-display").textContent=roomCode;renderQRCode("host-qr",joinUrlForCode(roomCode));showScreen("host-lobby-screen");
   await attachClassicQuizListeners(roomCode);
@@ -4092,6 +4100,7 @@ enterRoomAsPlayer=async function(code,name,avatar){
   myName=name;roomCode=code;myId=joined.playerId;isHost=false;soloHostMode=false;isKicked=false;everSeenSelf=false;
   me={id:myId,name,avatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
   await setPlayer(roomCode,myId,me);
+  await loadQuizUnlocks(name);
   phase="lobby";round=0;myLastNonce=-1;statsUpdatedThisGame=false;
   await attachClassicQuizListeners(roomCode);
   return joined;
@@ -4106,7 +4115,7 @@ el("solo-create-confirm").addEventListener("click",async()=>{
     const created=await window.ukazCloudflareAPI.createRoom(name);
     roomCode=created.roomCode;myId=created.playerId;isKicked=false;everSeenSelf=false;phase="lobby";round=0;
     me={id:myId,name,avatar:selectedAvatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
-    await setPlayer(roomCode,myId,me);h_usedQuestionKeys=[];h_lastCategory=null;h_createdAt=Date.now();myLastNonce=-1;
+    await setPlayer(roomCode,myId,me);await loadQuizUnlocks(name);h_usedQuestionKeys=[];h_lastCategory=null;h_createdAt=Date.now();myLastNonce=-1;
     el("solo-code-display").textContent=roomCode;renderQRCode("solo-qr",joinUrlForCode(roomCode));showScreen("solo-lobby-screen");
     await attachClassicQuizListeners(roomCode);
   }catch(error){err.textContent=error.message||"Místnost se nepodařilo vytvořit.";}finally{btn.disabled=false;}
