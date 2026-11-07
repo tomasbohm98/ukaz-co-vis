@@ -53,7 +53,10 @@ function mapStats(row, categories, rivalries) {
 export async function handleStatsRequest(req, env) {
   const url = new URL(req.url);
   if (!url.pathname.startsWith("/api/stats/")) return null;
-  if (req.method !== "GET" && !(url.pathname === "/api/stats/map" && req.method === "POST")) return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
+  if (url.pathname === "/api/stats/map") {
+    return json({ ok: false, error: "SERVER_AUTHORITATIVE_ONLY" }, 410);
+  }
+  if (req.method !== "GET") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
   const player = await currentPlayer(req, env);
   if (!player) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
 
@@ -85,34 +88,6 @@ export async function handleStatsRequest(req, env) {
     return json({ ok: true, stats: mapStats(row, categories.results, rivals.results) });
   }
 
-  if (url.pathname === "/api/stats/map" && req.method === "POST") {
-    const body = await req.json().catch(() => null);
-    const hits = Math.trunc(Number(body?.hits));
-    const points = Math.trunc(Number(body?.points));
-    const category = typeof body?.category === "string" ? body.category.trim().slice(0,60) : "";
-    if (!Number.isInteger(hits) || hits < 0 || hits > 10 ||
-        !Number.isInteger(points) || points < 0 || points > 2000) {
-      return json({ ok: false, error: "INVALID_MAP_RESULT" }, 400);
-    }
-    const current = await env.DB.prepare("SELECT id FROM player_stats WHERE player_id=?1")
-      .bind(player.playerId).first();
-    if (!current) return json({ ok: false, error: "PLAYER_NOT_FOUND" }, 404);
-    await env.DB.prepare(`UPDATE player_stats SET
-      map_games_played=map_games_played+1,
-      map_best_points=MAX(map_best_points,?2),
-      map_best_hits=MAX(map_best_hits,?3),
-      map_total_hits=map_total_hits+?3,
-      map_total_points=map_total_points+?2,
-      updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-      WHERE player_id=?1`).bind(player.playerId, points, hits).run();
-    if (category) {
-      await env.DB.prepare(`INSERT INTO player_category_stats(player_id,category,played,points)
-        VALUES(?1,?2,1,?3) ON CONFLICT(player_id,category) DO UPDATE SET
-        played=played+1,points=points+excluded.points`)
-        .bind(player.playerId, category, points).run();
-    }
-    return json({ ok: true, recorded: true });
-  }
 
   if (url.pathname === "/api/stats/leaderboard") {
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 20));
