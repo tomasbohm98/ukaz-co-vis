@@ -14,8 +14,8 @@ export async function findIdentityByToken(db,token){
     FROM player_identities i JOIN players p ON p.id=i.player_id
     WHERE i.token_hash=?1 AND i.revoked_at IS NULL LIMIT 1`).bind(tokenHash).first();
   if(!row)return null;
-  await db.prepare("UPDATE player_identities SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token_hash=?1").bind(tokenHash).run();
-  await db.prepare("UPDATE players SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1").bind(row.playerId).run();
+  const touched=await db.prepare("UPDATE player_identities SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE token_hash=?1 AND (last_seen_at IS NULL OR last_seen_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-60 seconds'))").bind(tokenHash).run();
+  if(Number(touched?.meta?.changes||touched?.changes||0)>0)await db.prepare("UPDATE players SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1").bind(row.playerId).run();
   return row;
 }
 export async function issueOrResolveIdentity(db,existingToken=null){
