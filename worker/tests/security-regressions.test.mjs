@@ -806,3 +806,37 @@ test("host cannot skip a quiz question after any player has answered", async () 
   });
   assert.equal(result.error, "ROUND_ALREADY_ANSWERED");
 });
+
+
+test("50/50 hidden answers are selected server-side and never include the correct answer", async () => {
+  const room = makeRoom();
+  const target = { id: "target", connected: true, tokenHash: await room.hash("b".repeat(64)) };
+  const observer = { id: "observer", connected: true, tokenHash: await room.hash("c".repeat(64)) };
+  const state = {
+    code: "ABC234",
+    status: "playing",
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    hostHash: "not-host",
+    players: [target, observer],
+    settings: {},
+    question: { id: "q", cat: "Zeměpis", q: "Q?", a: ["A", "B", "C", "D"], correct: 2 },
+    hazards: { 1: [{ target: target.id, attackerId: observer.id, type: "half", blocked: false }] },
+    answers: {},
+  };
+  room.prepareQuestionEffects(state);
+  assert.equal(target.halfHiddenIndices.length, 2);
+  assert.equal(target.halfHiddenIndices.includes(2), false);
+  room.testValues.set("room", state);
+  const targetResponse = await room.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + "b".repeat(64) },
+  }));
+  const targetBody = await targetResponse.json();
+  assert.deepEqual(targetBody.players.find(p => p.id === target.id).hiddenAnswerIndices, target.halfHiddenIndices);
+  const observerResponse = await room.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + "c".repeat(64) },
+  }));
+  const observerBody = await observerResponse.json();
+  assert.equal(observerBody.players.find(p => p.id === target.id).hiddenAnswerIndices, undefined);
+});
