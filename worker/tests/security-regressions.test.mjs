@@ -587,3 +587,132 @@ test("time sabotage is enforced against the individual player's deadline", async
   });
   assert.equal(expired.error, "TIME_EXPIRED");
 });
+
+
+test("classic quiz starts with only the host-selected categories and server-owned questions", async () => {
+  const room = makeRoom();
+  const host = { id: "quiz-host", name: "Host", connected: true, score: 0 };
+  const state = {
+    code: "ABC234",
+    status: "waiting",
+    phase: "lobby",
+    hostPlayerId: host.id,
+    players: [host],
+    mode: "quiz",
+    settings: {},
+    usedQuestions: [],
+  };
+  const result = await room.act(state, { id: host.id, role: "host" }, {
+    type: "start",
+    mode: "quiz",
+    settings: {
+      timeLimit: 10,
+      rounds: 12,
+      finalRounds: 3,
+      categoryVote: false,
+      categories: ["Zeměpis"],
+    },
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(state.phase, "playing");
+  assert.equal(state.round, 1);
+  assert.equal(state.settings.rounds, 12);
+  assert.equal(state.question.cat, "Zeměpis");
+  assert.equal(Object.hasOwn(state.question, "correct"), true);
+});
+
+test("custom quiz questions are loaded from D1 for the host, not from browser payloads", async () => {
+  const room = makeRoom();
+  const host = { id: "host-id", name: "Host", connected: true, score: 0 };
+  let boundId = null;
+  room.env.DB = {
+    prepare(sql) {
+      return {
+        bind(id) {
+          boundId = id;
+          return {
+            async all() {
+              return { results: [{
+                id: "custom-q-1",
+                category: "Vlastní otázky",
+                question: "Která možnost je správná?",
+                answers_json: JSON.stringify(["A", "B", "C", "D"]),
+                correct_index: 2,
+              }] };
+            },
+          };
+        },
+      };
+    },
+  };
+  const state = {
+    code: "ABC234",
+    status: "waiting",
+    phase: "lobby",
+    hostPlayerId: host.id,
+    players: [host],
+    mode: "quiz",
+    settings: {},
+    usedQuestions: [],
+  };
+  await room.act(state, { id: host.id, role: "host" }, {
+    type: "start",
+    mode: "quiz",
+    settings: { timeLimit: 10, rounds: 5, categories: ["Vlastní otázky"] },
+  });
+  assert.equal(boundId, host.id);
+  assert.equal(state.question.cat, "Vlastní otázky");
+  assert.deepEqual(state.question.a, ["A", "B", "C", "D"]);
+  assert.equal(state.question.correct, 2);
+});
+
+test("final duel locks out spectators and applies server-side final multipliers", async () => {
+  const room = makeRoom();
+  const spectator = { id: "spectator", score: 10, connected: true };
+  const finalist = { id: "finalist", score: 20, connected: true };
+  const leader = { id: "leader", score: 30, connected: true };
+  const state = {
+    players: [spectator, finalist, leader],
+    hostPlayerId: leader.id,
+    mode: "quiz",
+    status: "playing",
+    phase: "reveal",
+    round: 9,
+    settings: {
+      rounds: 12,
+      finalRounds: 3,
+      duelFinal: true,
+      categoryVote: false,
+      categories: ["Zeměpis"],
+      timeLimit: 10,
+      riskPoints: false,
+    },
+    usedQuestions: [],
+    answers: {},
+    hazards: {},
+  };
+  await room.act(state, { id: leader.id, role: "host" }, { type: "next" });
+  assert.equal(state.round, 10);
+  assert.deepEqual(state.duelPlayerIds.sort(), ["finalist", "leader"]);
+  assert.equal(state.finalMultipliers[spectator.id], 3);
+  assert.equal(state.finalMultipliers[finalist.id], 2);
+  assert.equal(state.finalMultipliers[leader.id], 1);
+  const denied = await room.act(state, { id: spectator.id, role: "player" }, {
+    type: "answer", answerIndex: state.question.correct,
+  });
+  assert.equal(denied.error, "FINAL_DUEL_SPECTATOR");
+  const correct = state.question.correct;
+  const first = await room.act(state, { id: leader.id, role: "host" }, {
+    type: "answer", answerIndex: correct,
+  });
+  assert.equal(first.result.waiting, true);
+  const second = await room.act(state, { id: finalist.id, role: "player" }, {
+    type: "answer", answerIndex: correct,
+  });
+  assert.equal(second.result.waiting, false);
+  const leaderResult = state.lastResult.results.find(x => x.playerId === leader.id);
+  const finalistResult = state.lastResult.results.find(x => x.playerId === finalist.id);
+  assert.ok(finalistResult.gained > leaderResult.gained);
+  assert.equal(state.roundHistory.length, 2);
+  assert.equal(spectator.roundsPlayed, undefined);
+});
