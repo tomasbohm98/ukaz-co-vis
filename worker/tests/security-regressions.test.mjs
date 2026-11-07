@@ -1,19 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GameRoom } from "../worker.js";
+import worker from "../worker.js";
 import { handleStatsRequest } from "../stats.js";
 
 function makeRoom() {
+  const values = new Map();
   const storage = {
-    async get() { return null; },
-    async put() {},
+    async get(key) { return values.get(key) ?? null; },
+    async put(key, value) { values.set(key, structuredClone(value)); },
     async setAlarm() {},
   };
   const ctx = {
     storage,
     blockConcurrencyWhile(callback) { return callback(); },
   };
-  return new GameRoom(ctx, {});
+  const room = new GameRoom(ctx, {});
+  room.testValues = values;
+  return room;
 }
 
 test("kicked players cannot perform further actions", async () => {
@@ -221,4 +225,77 @@ test("unsupported hazards are rejected without consuming power", async () => {
   });
   assert.equal(player.powerReady, true);
   assert.equal(player.powerCharge, 3);
+});
+
+
+test("blind-map state hides target, exact guesses and current-round score", async () => {
+  const room = makeRoom();
+  const token = "f".repeat(64);
+  const player = {
+    id: "mapper",
+    tokenHash: await room.hash(token),
+    connected: true,
+    score: 275,
+    mapGuessedRound: 1,
+  };
+  room.testValues.set("room", {
+    code: "ABC234",
+    status: "playing",
+    mode: "blind_map",
+    settings: {},
+    phase: "playing",
+    round: 1,
+    players: [player],
+    guesses: [{ playerId: player.id, lat: 50.08, lng: 14.42, at: 1234, points: 275 }],
+    mapTarget: { name: "Secret target", coords: [50.08, 14.42] },
+    strokes: [],
+    reactions: [],
+  });
+  const response = await room.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + token },
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.mapTarget, null);
+  assert.deepEqual(body.guesses, [{ playerId: player.id, at: 1234 }]);
+  assert.equal(body.players[0].score, 0);
+  assert.equal(body.scores[player.id], 0);
+  assert.equal(JSON.stringify(body).includes("Secret target"), false);
+  assert.equal(JSON.stringify(body).includes("50.08"), false);
+});
+
+test("players who leave cannot continue reading room state", async () => {
+  const room = makeRoom();
+  const token = "e".repeat(64);
+  const player = {
+    id: "left-player",
+    tokenHash: await room.hash(token),
+    connected: false,
+    leftAt: Date.now(),
+  };
+  room.testValues.set("room", {
+    code: "ABC234",
+    status: "playing",
+    phase: "playing",
+    players: [player],
+  });
+  const response = await room.fetch(new Request("https://room/state", {
+    headers: { authorization: "Bearer " + token },
+  }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error, "PLAYER_DISCONNECTED");
+});
+
+test("Worker CORS preflight allows profile and custom-question methods", async () => {
+  const response = await worker.fetch(new Request("https://game.example/api/profile/me", {
+    method: "OPTIONS",
+    headers: { Origin: "https://ukazcovis.netlify.app" },
+  }), {
+    ALLOWED_ORIGINS: "https://ukazcovis.netlify.app",
+  });
+  assert.equal(response.status, 204);
+  const methods = response.headers.get("access-control-allow-methods");
+  for (const method of ["PATCH", "PUT", "DELETE"]) {
+    assert.ok(methods.includes(method));
+  }
 });
