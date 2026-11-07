@@ -1528,9 +1528,8 @@ async function kickPlayer(pid){
   try{ await window.ukazCloudflareAPI.room.kick(pid); }catch(e){}
 }
 async function updatePlayerStats(){
-  // Legacy client-side scoring is not trusted for D1 aggregate writes.
-  // The server-authoritative completion endpoint will replace this read-only
-  // display when the classic quiz scoring rules have been migrated.
+  // Completed-game aggregates are written by the Worker from its authoritative
+  // room ledger. The browser only reads the player's persisted statistics.
   try{
     const result=await window.ukazCloudflareAPI.statsMe();
     const stats=result&&result.stats?result.stats:{};
