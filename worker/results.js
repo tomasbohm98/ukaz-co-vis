@@ -12,7 +12,7 @@
 function normalizePlayers(players, totalRounds = 0) {
   if (!Array.isArray(players)) return [];
   return players
-    .filter(p => p && typeof p.id === "string" && p.id.length <= 80)
+    .filter(p => p && !p.kickedAt && p.connected !== false && typeof p.id === "string" && p.id.length <= 80)
     .map(p => ({
       id: p.id,
       score: Number.isFinite(Number(p.score)) ? Math.trunc(Number(p.score)) : 0,
