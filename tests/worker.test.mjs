@@ -315,20 +315,22 @@ test("host cannot leave its own room and ordinary players cannot kick", async ()
 });
 
 
-test("unsupported sabotage is rejected without consuming server-side charge", async () => {
+test("sabotage requires an earned server-side charge and schedules exactly once", async () => {
   const {room}=makeRoom(), host=player("host"), guest=player("guest");
-  const r=state({players:[host,guest],hostPlayerId:host.id,mode:"quiz",phase:"playing",hazards:{}});
+  const r=state({players:[host,guest],hostPlayerId:host.id,mode:"quiz",phase:"playing",round:1,hazards:{}});
   const denied=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
-  assert.equal(denied.error,"HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED");
+  assert.equal(denied.error,"POWER_NOT_READY");
   host.powerReady=true; host.powerCharge=3;
   const self=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:host.id,hazardType:"shuffle",round:2});
-  assert.equal(self.error,"HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED");
+  assert.equal(self.error,"INVALID_HAZARD_TARGET");
   const scheduled=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
-  assert.equal(scheduled.error,"HAZARDS_DISABLED_UNTIL_SERVER_EFFECTS_ARE_IMPLEMENTED");
-  assert.equal(host.powerReady,true);
-  assert.equal(host.powerCharge,3);
-  assert.equal(host.sabotagesUsed,undefined);
-  assert.deepEqual(r.hazards,{});
+  assert.equal(scheduled.result.scheduled,true);
+  assert.equal(host.powerReady,false);
+  assert.equal(host.powerCharge,0);
+  assert.equal(host.sabotagesUsed,1);
+  assert.equal(r.hazards[2].length,1);
+  const repeated=await room.act(r,{id:host.id,role:"host"},{type:"set-hazard",target:guest.id,hazardType:"shuffle",round:2});
+  assert.equal(repeated.error,"POWER_NOT_READY");
 });
 
 test("power play consumes the full three-answer charge", async () => {
