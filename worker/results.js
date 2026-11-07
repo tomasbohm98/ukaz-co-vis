@@ -61,6 +61,32 @@ export async function persistCompletedGame(db, room) {
     db.prepare("INSERT OR IGNORE INTO game_completion_events (game_id) VALUES (?1)").bind(gameId)
   ];
 
+  const roundHistory = Array.isArray(room.roundHistory) ? room.roundHistory : [];
+  for (const item of roundHistory) {
+    if (!item || !knownIds.has(item.playerId) || !Number.isInteger(item.round)) continue;
+    const roundResultId = `${gameId}:round:${item.round}:player:${item.playerId}`;
+    statements.push(db.prepare(`INSERT OR IGNORE INTO game_round_results
+      (id,game_id,round_number,player_id,mode,category,question_id,answer_json,is_correct,points_delta)
+      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10
+      WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?11 AND applied_at IS NULL)`)
+      .bind(roundResultId, gameId, item.round, item.playerId, String(item.mode || mode).slice(0,40),
+        item.category || null, item.questionId || null,
+        JSON.stringify({answered:!!item.answered,answerIndex:item.answerIndex??null,correctIndex:item.correctIndex??null}),
+        item.correct ? 1 : 0, Math.trunc(Number(item.pointsDelta)||0), gameId));
+    if (item.mode === "quiz" && typeof item.category === "string" && item.category.length) {
+      statements.push(db.prepare(`INSERT INTO player_category_stats
+        (player_id,category,played,correct,points)
+        SELECT ?1,?2,1,?3,?4
+        WHERE EXISTS (SELECT 1 FROM game_completion_events WHERE game_id=?5 AND applied_at IS NULL)
+        ON CONFLICT(player_id,category) DO UPDATE SET
+          played=played+excluded.played,
+          correct=correct+excluded.correct,
+          points=points+excluded.points`)
+        .bind(item.playerId, item.category, item.correct ? 1 : 0,
+          Math.trunc(Number(item.pointsDelta)||0), gameId));
+    }
+  }
+
   for (const p of players) {
     statements.push(db.prepare(`INSERT OR IGNORE INTO game_players
       (game_id,player_id,placement,score,correct_answers,rounds_played)
