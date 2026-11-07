@@ -2470,7 +2470,6 @@ function loadPlayerQuestionUI(){
   el('p-shape-grid').style.display = 'grid';
 
   const item = currentQuestion;
-  me.secondChanceUsedThisRound=false;
   el('p-q-category').textContent = secretCategoryEnabled ? '🎭 TAJNÁ KATEGORIE' : item.cat.toUpperCase();
   el('p-q-text').textContent = item.q;
   const isDuelSpectator = isFinalRound && duelPlayerIds.length===2 && !duelPlayerIds.includes(myId);
@@ -2483,11 +2482,11 @@ function loadPlayerQuestionUI(){
     el('p-wait-panel').querySelector('.wait-title').textContent='Odpovězeno!';
     el('p-wait-panel').querySelector('.wait-sub').textContent='Čekej na ostatní hráče.';
   }
-  currentRiskStake = 0; me.riskStake = 0;
+  currentRiskStake = Number(me.riskStake)||0;
   const riskPanel=el('p-risk-panel');
-  if(riskPanel) riskPanel.style.display = riskPointsEnabled && !isDuelSpectator ? 'block' : 'none';
-  const riskStatus=el('p-risk-status'); if(riskStatus) riskStatus.textContent='Aktuální sázka: 0 b.';
-  document.querySelectorAll('.p-risk-btn').forEach(btn=>{btn.classList.toggle('selected',btn.dataset.stake==='0'); btn.disabled=false;});
+  if(riskPanel) riskPanel.style.display = riskPointsEnabled && !isDuelSpectator && !me.secondChanceUsedThisRound && me.lastAnsweredRound!==round ? 'block' : 'none';
+  const riskStatus=el('p-risk-status'); if(riskStatus) riskStatus.textContent='Aktuální sázka: '+currentRiskStake+' b.';
+  document.querySelectorAll('.p-risk-btn').forEach(btn=>{btn.classList.toggle('selected',Number(btn.dataset.stake)===currentRiskStake); btn.disabled=!!me.secondChanceUsedThisRound||me.lastAnsweredRound===round;});
 
   // reset freeze overlay from any previous round
   const freezeOverlay = el('p-freeze-overlay');
@@ -2528,6 +2527,7 @@ function loadPlayerQuestionUI(){
       btn.addEventListener('click', ()=>submitAnswer(trueIdx));
       grid.appendChild(btn);
     });
+    if(me.secondChanceUsedThisRound&&Number.isInteger(me.secondChanceWrongIndex)){const rejected=grid.querySelector('.opt-'+me.secondChanceWrongIndex);if(rejected){rejected.disabled=true;rejected.classList.add('dim');rejected.style.opacity='.35';}}
 
     if(myHazard && myHazard.type==='half'){
       (me.hiddenAnswerIndices||[]).forEach(index=>{const button=grid.querySelector('.opt-'+index);if(button)button.style.display='none';});
@@ -4207,7 +4207,7 @@ submitAnswer=async function(choiceIdx){
   }
 };
 document.querySelectorAll(".p-risk-btn").forEach(btn=>btn.addEventListener("click",async()=>{
-  if(phase!=="question"||!riskPointsEnabled)return;
+  if(phase!=="question"||!riskPointsEnabled||me.secondChanceUsedThisRound||me.lastAnsweredRound===round)return;
   const stake=Math.min(Number(btn.dataset.stake)||0,Math.max(0,Number(me&&me.score)||0));
   try{await window.ukazCloudflareAPI.room.setRisk(stake);}
   catch(error){console.warn("Risk stake rejected:",error);alert("Sázku se nepodařilo uložit: "+error.message);}
