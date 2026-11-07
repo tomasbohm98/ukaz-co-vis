@@ -4608,6 +4608,256 @@ function pickQuestion(cat,usedKeys){
 
 /* Zpětná kompatibilita pro místnosti vytvořené starší verzí. */
 
+
+/* SERVER-AUTHORITATIVE CLASSIC QUIZ ADAPTER.
+   All quiz decisions and mutations are performed by the Cloudflare Durable Object.
+   The browser keeps presentation-only state and sends typed actions. */
+function quizPhaseFromServer(value){
+  if(value==="playing")return "question";
+  if(value==="timeout")return "reveal";
+  return value||"lobby";
+}
+function quizMetaFromServer(state){
+  const q=state.question;
+  const correctIndex=state.lastResult&&Number.isInteger(state.lastResult.correctIndex)?state.lastResult.correctIndex:-1;
+  const item=q?{cat:q.category||(state.secretCategoryEnabled&&state.phase==="playing"?"Tajná kategorie":"Kvíz"),q:q.question,a:q.answers,correct:correctIndex,id:q.id}:null;
+  const players=state.players||[];
+  const signature=[
+    state.phase,state.round,q&&q.id,state.answerProgress&&state.answerProgress.answered,
+    state.voteProgress&&state.voteProgress.viewerVote,
+    players.map(p=>[p.id,p.score,p.answeredThisRound,p.streak,p.powerCharge,p.riskStake,p.lastGained].join(":")).join("|"),
+    state.lastResult&&state.lastResult.results&&state.lastResult.results.length
+  ].join(";");
+  return {
+    phase:quizPhaseFromServer(state.phase),round:state.round||0,totalRounds:state.settings&&state.settings.rounds||TOTAL_ROUNDS,
+    nonce:signature,questionStartedAt:state.questionStartedAt||0,chosenCategory:q&&q.category||null,currentQuestion:item,
+    isFinalRound:!!state.isFinalRound,finalMultipliers:state.finalMultipliers||{},
+    secretCategoryEnabled:!!state.secretCategoryEnabled,riskPointsEnabled:!!(state.settings&&state.settings.riskPoints),
+    duelFinalEnabled:!!(state.settings&&state.settings.duelFinal),duelPlayerIds:state.duelPlayerIds||[],
+    pausedFromPhase:"question",pausedAt:0,voteOptions:state.voteProgress&&state.voteProgress.options||[],
+    voteRound:state.round||0,funFact:state.funFact||null,badges:state.badges||{},endedEarly:!!state.endedEarly,
+    rematchCode:state.rematchCode||null
+  };
+}
+function quizPlayersFromServer(state){
+  return (state.players||[]).filter(p=>p.connected!==false).map(p=>({
+    ...p,power:p.powerCharge||0,lastAnsweredRound:p.answeredThisRound?(state.round||0):(p.lastAnsweredRound??-1),
+    powerReady:!!p.powerReady,powerPlayActive:!!p.powerPlayActive,powerPlays:p.powerPlays||0,
+    lastChoice:p.lastChoice??-1,lastGained:p.lastGained||0,lastCorrect:!!p.lastCorrect,
+    fastestCorrectMs:p.fastestCorrectMs??null,sabotagesUsed:p.sabotagesUsed||0
+  }));
+}
+function applyQuizServerState(state){
+  if(!state)return;
+  const meta=quizMetaFromServer(state);
+  phase=meta.phase;round=meta.round;questionStartedAt=meta.questionStartedAt;chosenCategory=meta.chosenCategory;
+  currentQuestion=meta.currentQuestion;isFinalRound=meta.isFinalRound;h_finalMultipliers=meta.finalMultipliers;
+  myFinalMultiplier=h_finalMultipliers[myId]||1;secretCategoryEnabled=meta.secretCategoryEnabled;
+  riskPointsEnabled=meta.riskPointsEnabled;duelFinalEnabled=meta.duelFinalEnabled;duelPlayerIds=meta.duelPlayerIds;
+  voteOptions=meta.voteOptions;voteRound=meta.voteRound;myCategoryVote=state.voteProgress&&state.voteProgress.viewerVote||null;
+  pausedFromPhase=meta.pausedFromPhase;pausedAt=meta.pausedAt;h_endFact=meta.funFact;h_endBadges=meta.badges;
+  const players=quizPlayersFromServer(state);latestPlayers=players;
+  if(me){const self=players.find(p=>p.id===myId);if(self){
+    Object.assign(me,{name:self.name,avatar:self.avatar,score:self.score,streak:self.streak||0,bestStreak:self.bestStreak||0,
+      correctCount:self.correctCount||0,power:self.powerCharge||0,powerReady:!!self.powerReady,
+      powerPlayActive:!!self.powerPlayActive,powerPlays:self.powerPlays||0,riskStake:self.riskStake||0,
+      lastAnsweredRound:self.lastAnsweredRound??-1,lastChoice:self.lastChoice??-1,lastGained:self.lastGained||0,
+      lastCorrect:!!self.lastCorrect,fastestCorrectMs:self.fastestCorrectMs??null,sabotagesUsed:self.sabotagesUsed||0});
+    currentRiskStake=me.riskStake||0;
+  }}
+  if(onClassicMeta)onClassicMeta(meta);
+  if(onClassicPlayers)onClassicPlayers(players);
+  if(onClassicReaction){
+    for(const item of state.reactions||[]){
+      const key=[item.at,item.fromId,item.emoji].join(":");
+      if(!seenReactionKeys.has(key)){seenReactionKeys.add(key);if(item.at>=reactionStartedAt)onClassicReaction(item);}
+    }
+    if(seenReactionKeys.size>250)seenReactionKeys=new Set([...seenReactionKeys].slice(-150));
+  }
+}
+ensureRoomWatch=function(code){
+  if(roomWatchCode===code&&roomWatchStop)return;
+  if(roomWatchStop){roomWatchStop();roomWatchStop=null;}
+  roomWatchCode=code;seenReactionKeys=new Set();
+  roomWatchStop=window.ukazCloudflareAPI.room.watch((state,error)=>{
+    if(error){console.warn("Cloudflare quiz sync:",error.message);if(error.status===401||error.status===403){if(!isHost&&phase!=="end")showKickedScreen();}return;}
+    applyQuizServerState(state);
+  },{interval:850,code});
+};
+setMeta=async function(){return {ignored:true,serverAuthoritative:true};};
+getMetaOnce=async function(code){
+  const state=await window.ukazCloudflareAPI.room.state(code);
+  return quizMetaFromServer(state);
+};
+setPlayer=async function(code,pid,data){
+  if(isKicked)return;
+  if(pid!==myId)throw new Error("Nelze upravit profil jiného hráče.");
+  const profile={};if(typeof data?.name==="string")profile.name=data.name;if(typeof data?.avatar==="string")profile.avatar=data.avatar;
+  if(Object.keys(profile).length)return window.ukazCloudflareAPI.room.action("profile",profile,code);
+  return {updated:true,serverAuthoritative:true};
+};
+async function attachClassicQuizListeners(code){
+  listenMeta(code,meta=>{
+    if(!meta)return;
+    const changed=meta.nonce!==myLastNonce;myLastNonce=meta.nonce;
+    if(meta.rematchCode&&meta.rematchCode!==roomCode&&phase==="end"&&!isHost){joinRematch(meta.rematchCode);return;}
+    if(changed){if(isHost)applyHostPhase();else applyPlayerPhase();}
+  });
+  listenPlayers(code,players=>{
+    latestPlayers=players;
+    const stillHere=players.some(p=>p.id===myId);
+    if(stillHere)everSeenSelf=true;else if(everSeenSelf&&phase!=="end"&&!isHost){showKickedScreen();return;}
+    if(phase==="lobby"){if(isHost){if(soloHostMode){el("solo-count-badge").textContent=players.length+(players.length===1?" hráč připojen":" hráčů připojeno");el("solo-player-list").innerHTML=players.map(p=>'<div class="player-chip">'+avatarFigureHtml(p.avatar,"sm")+'<div class="pname">'+escapeHtml(p.name)+'</div>'+(p.id!==myId?'<button type="button" class="kick-btn" data-pid="'+p.id+'">✕</button>':"")+"</div>").join("");el("solo-player-list").querySelectorAll(".kick-btn").forEach(b=>b.addEventListener("click",()=>kickPlayer(b.dataset.pid)));}else renderHostLobbyList(players);}else renderPlayerLobbyList(players);}
+    if(phase==="question"&&isHost)renderHostAnsweredCount(players);
+    if(phase==="reveal"&&isHost)renderHostBoard(players);
+    if(phase==="end"){if(isHost)renderHostBoard(players);else renderPlayerEnd(players);}
+  });
+  listenReactions(code,showReactionToast);
+}
+async function createRoom(){
+  if(!cloudflareReady)throw new Error("Cloudflare Worker není dostupný.");
+  isHost=true;soloHostMode=false;myName=(myName||localStorage.getItem("ukazCoNevisPlayerName")||"Moderátor").trim();
+  const created=await window.ukazCloudflareAPI.createRoom(myName);
+  roomCode=created.roomCode;myId=created.playerId;phase="lobby";round=0;isKicked=false;everSeenSelf=false;
+  me={id:myId,name:myName,avatar:selectedAvatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
+  await setPlayer(roomCode,myId,me);
+  h_usedQuestionKeys=[];h_lastCategory=null;h_createdAt=Date.now();myLastNonce=-1;
+  el("host-code-display").textContent=roomCode;renderQRCode("host-qr",joinUrlForCode(roomCode));showScreen("host-lobby-screen");
+  await attachClassicQuizListeners(roomCode);
+  return created;
+}
+enterRoomAsPlayer=async function(code,name,avatar){
+  const joined=await window.ukazCloudflareAPI.joinRoom(code,name);
+  myName=name;roomCode=code;myId=joined.playerId;isHost=false;soloHostMode=false;isKicked=false;everSeenSelf=false;
+  me={id:myId,name,avatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
+  await setPlayer(roomCode,myId,me);
+  phase="lobby";round=0;myLastNonce=-1;statsUpdatedThisGame=false;
+  await attachClassicQuizListeners(roomCode);
+  return joined;
+};
+el("solo-create-confirm").addEventListener("click",async()=>{
+  const err=el("solo-error");err.textContent="";
+  const name=el("solo-name-input").value.trim();if(!name){err.textContent="Zadej prosím jméno.";return;}
+  if(!cloudflareReady){err.textContent="Cloudflare Worker není dostupný.";return;}
+  const btn=el("solo-create-confirm");btn.disabled=true;
+  try{
+    isHost=true;soloHostMode=true;myName=name;
+    const created=await window.ukazCloudflareAPI.createRoom(name);
+    roomCode=created.roomCode;myId=created.playerId;isKicked=false;everSeenSelf=false;phase="lobby";round=0;
+    me={id:myId,name,avatar:selectedAvatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
+    await setPlayer(roomCode,myId,me);h_usedQuestionKeys=[];h_lastCategory=null;h_createdAt=Date.now();myLastNonce=-1;
+    el("solo-code-display").textContent=roomCode;renderQRCode("solo-qr",joinUrlForCode(roomCode));showScreen("solo-lobby-screen");
+    await attachClassicQuizListeners(roomCode);
+  }catch(error){err.textContent=error.message||"Místnost se nepodařilo vytvořit.";}finally{btn.disabled=false;}
+});
+el("join-confirm").addEventListener("click",async()=>{
+  const err=el("join-error");err.textContent="";
+  const code=el("join-code-input").value.trim().toUpperCase(),name=el("join-name-input").value.trim();
+  if(code.length!==6){err.textContent="Zadej platný 6znakový kód.";return;}
+  if(!name){err.textContent="Zadej prosím jméno.";return;}
+  const btn=el("join-confirm");btn.disabled=true;
+  try{
+    const preview=await window.ukazCloudflareAPI.room.preview(code);
+    if(preview.phase!=="lobby"||preview.status!=="waiting"){err.textContent="Hra už probíhá. Počkej na další kolo.";return;}
+    await enterRoomAsPlayer(code,name,selectedAvatar);
+    el("player-code-display").textContent=roomCode;showScreen("player-lobby-screen");
+  }catch(error){err.textContent=error.message||"Do místnosti se nepodařilo připojit.";}finally{btn.disabled=false;}
+});
+startNextRound=async function(){
+  if(!roomCode||!isHost)return;
+  try{
+    if(phase==="lobby"){
+      const settings={timeLimit:TOTAL_TIME,rounds:TOTAL_ROUNDS,finalRounds:3,categoryVote:true,
+        categories:[...selectedCategories],riskPoints:riskPointsEnabled,secretCategory:secretCategoryEnabled,duelFinal:duelFinalEnabled};
+      await window.ukazCloudflareAPI.room.start("quiz",settings);
+    }else{
+      await window.ukazCloudflareAPI.room.next();
+    }
+  }catch(error){console.warn("Cloudflare quiz start/next:",error);alert("Server odmítl pokračování hry: "+(error.message||"chyba"));}
+};
+finalizeCategoryVote=async function(){
+  if(!isHost||phase!=="vote")return;
+  try{await window.ukazCloudflareAPI.room.resolveVote();}
+  catch(error){console.warn("Cloudflare vote resolve:",error);alert("Hlasování se nepodařilo vyhodnotit: "+error.message);}
+};
+advanceAfterReveal=async function(){
+  if(!isHost||phase!=="reveal")return;
+  clearInterval(hostRevealTimerHandle);revealAdvanceTriggered=true;
+  await startNextRound();
+};
+skipQuestion=async function(){
+  if(!isHost||phase!=="question")return;
+  try{await window.ukazCloudflareAPI.room.action("skip-question");}
+  catch(error){alert("Otázku se nepodařilo přeskočit: "+error.message);}
+};
+revealAnswer=async function(){
+  if(!isHost||phase!=="question")return;
+  clearInterval(hostTimerHandle);
+  try{await window.ukazCloudflareAPI.room.reveal();}
+  catch(error){console.warn("Cloudflare reveal:",error);}
+};
+pauseGame=async function(){
+  if(!isHost||phase!=="question")return;clearInterval(hostTimerHandle);
+  try{await window.ukazCloudflareAPI.room.pause();}
+  catch(error){alert("Hru se nepodařilo pozastavit: "+error.message);}
+};
+resumeGame=async function(){
+  if(!isHost||phase!=="paused")return;
+  try{await window.ukazCloudflareAPI.room.resume();}
+  catch(error){alert("Hru se nepodařilo obnovit: "+error.message);}
+};
+endGameEarly=async function(){
+  if(!isHost||phase==="end")return;
+  if(!confirm("Opravdu chceš ukončit hru předčasně? Dosavadní výsledky budou zachovány."))return;
+  try{await window.ukazCloudflareAPI.room.end();}
+  catch(error){alert("Hru se nepodařilo ukončit: "+error.message);}
+};
+submitAnswer=async function(choiceIdx){
+  if(phase!=="question"||!Number.isInteger(choiceIdx))return;
+  if(isFinalRound&&duelPlayerIds.length===2&&!duelPlayerIds.includes(myId))return;
+  const buttons=[...document.querySelectorAll("#p-shape-grid .shape-btn")];
+  if(buttons.length&&buttons.every(b=>b.disabled))return;
+  buttons.forEach(btn=>{btn.disabled=true;const m=btn.className.match(/opt-(\d)/);if(m){if(Number(m[1])===choiceIdx)btn.classList.add("chosen");else btn.classList.add("dim");}});
+  try{
+    const response=await window.ukazCloudflareAPI.room.answer(choiceIdx);
+    if(response.result&&response.result.waiting){
+      el("p-shape-grid").style.display="none";el("p-wait-panel").style.display="flex";
+      el("p-wait-panel").querySelector(".wait-title").textContent="Odpovězeno!";
+      el("p-wait-panel").querySelector(".wait-sub").textContent="Čekej na ostatní hráče.";
+    }
+  }catch(error){
+    buttons.forEach(b=>b.disabled=false);
+    if(error.code==="ALREADY_ANSWERED"){el("p-shape-grid").style.display="none";el("p-wait-panel").style.display="flex";}
+    else if(error.code!=="TIME_EXPIRED")console.warn("Quiz answer rejected:",error);
+  }
+};
+document.querySelectorAll(".p-risk-btn").forEach(btn=>btn.addEventListener("click",async()=>{
+  if(phase!=="question"||!riskPointsEnabled)return;
+  const stake=Math.min(Number(btn.dataset.stake)||0,Math.max(0,Number(me&&me.score)||0));
+  try{await window.ukazCloudflareAPI.room.setRisk(stake);}
+  catch(error){console.warn("Risk stake rejected:",error);alert("Sázku se nepodařilo uložit: "+error.message);}
+}));
+const quizPowerSelf=el("pc-self-btn");
+if(quizPowerSelf)quizPowerSelf.addEventListener("click",async()=>{
+  try{await window.ukazCloudflareAPI.room.activatePower();el("p-power-choice").style.display="none";}
+  catch(error){alert("Power se nepodařilo aktivovat: "+error.message);}
+});
+for(const id of ["pc-shield-btn","pc-second-chance-btn","pc-sabotage-btn"]){const button=el(id);if(button)button.hidden=true;}
+const typeStep=el("p-power-choice-typestep"),targetStep=el("p-power-choice-step2");
+if(typeStep)typeStep.hidden=true;if(targetStep)targetStep.hidden=true;
+startRematch=async function(){
+  const oldCode=roomCode;el("host-rematch-btn").disabled=true;
+  try{
+    await createRoom();
+    await window.ukazCloudflareAPI.room.action("rematch-code",{roomCode:roomCode},oldCode);
+  }catch(error){alert("Novou místnost se nepodařilo vytvořit: "+error.message);}
+  finally{el("host-rematch-btn").disabled=false;}
+};
+joinRematch=async function(newCode){
+  stopListeners();const name=me&&me.name||myName,avatar=me&&me.avatar||selectedAvatar;
+  await enterRoomAsPlayer(newCode,name,avatar);el("player-code-display").textContent=roomCode;showScreen("player-lobby-screen");
+};
+
 </script>
 
 </body>
