@@ -1,6 +1,6 @@
 name = "ukaz-co-vis-game"
 main = "worker.js"
-compatibility_date = "2026-10-31"
+compatibility_date = "2026-10-31"\n\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "ukaz-co-vis"\ndatabase_id = "CREATE_D1_DATABASE_FIRST"\nmigrations_dir = "migrations"\n# Replace database_id with the real ID returned by `npx wrangler d1 create ukaz-co-vis` before deployment.
 
 [[durable_objects.bindings]]
 name = "GAME_ROOMS"
