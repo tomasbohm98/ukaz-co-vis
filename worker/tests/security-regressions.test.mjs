@@ -839,3 +839,41 @@ test("50/50 hidden answers are selected server-side and never include the correc
   const observerBody = await observerResponse.json();
   assert.equal(observerBody.players.find(p => p.id === target.id).hiddenAnswerIndices, undefined);
 });
+
+
+test("achievement-locked sabotage types require persisted D1 unlock thresholds", async () => {
+  const room = makeRoom();
+  let stats = { total_sabotages_used: 14, best_score: 1999 };
+  room.env.DB = {
+    prepare() {
+      return {
+        bind() {
+          return { async first() { return stats; } };
+        },
+      };
+    },
+  };
+  const attacker = { id: "attacker", connected: true, powerReady: true, powerCharge: 3 };
+  const target = { id: "target", connected: true, score: 200 };
+  const state = {
+    players: [attacker, target],
+    mode: "quiz",
+    phase: "playing",
+    round: 1,
+    hazards: {},
+  };
+  const bombLocked = await room.act(state, { id: attacker.id, role: "player" }, {
+    type: "set-hazard", target: target.id, round: 2, hazardType: "bomb",
+  });
+  assert.equal(bombLocked.error, "LOCKED_HAZARD_TYPE");
+  const chaosLocked = await room.act(state, { id: attacker.id, role: "player" }, {
+    type: "set-hazard", target: target.id, round: 2, hazardType: "chaos",
+  });
+  assert.equal(chaosLocked.error, "LOCKED_HAZARD_TYPE");
+  assert.equal(attacker.powerReady, true);
+  stats = { total_sabotages_used: 15, best_score: 2000 };
+  const unlocked = await room.act(state, { id: attacker.id, role: "player" }, {
+    type: "set-hazard", target: target.id, round: 2, hazardType: "bomb",
+  });
+  assert.equal(unlocked.result.scheduled, true);
+});
