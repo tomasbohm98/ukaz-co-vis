@@ -24,6 +24,6 @@ Both Wrangler configurations now declare the required `DB` D1 binding and migrat
 
 ## Release status
 
-The Worker is a migration candidate, not a complete replacement for the original game. The recovered frontend uses explicit domain APIs and has no generic database compatibility client. Classic quiz scoring and question evaluation still run on clients and are not authoritative. All original modes and UX must be ported and tested before production cutover.
+The Worker is a migration candidate, not a complete replacement for the original game. The recovered frontend uses explicit domain APIs and has no generic database compatibility client. The old classic online and solo client-scored quiz entry points are now explicitly blocked in the legacy frontend rather than allowed to create half-working, client-authoritative rooms. The server-supported typed modes remain available through their dedicated flows. The classic quiz UX and its extra features still need a complete server-side port before they can be re-enabled.
 
 Never copy an unverified recovery snapshot over this source, commit credentials, or treat passing local/SQLite tests as proof of live Cloudflare runtime behavior.
