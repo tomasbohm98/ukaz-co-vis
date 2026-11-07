@@ -299,3 +299,31 @@ test("Worker CORS preflight allows profile and custom-question methods", async (
     assert.ok(methods.includes(method));
   }
 });
+
+
+test("blind-map guess response does not disclose distance or points", async () => {
+  const room = makeRoom();
+  const player = { id: "mapper", connected: true, score: 0 };
+  const state = {
+    players: [player],
+    mode: "blind_map",
+    phase: "playing",
+    round: 1,
+    endsAt: Date.now() + 30000,
+    mapTarget: { name: "Hidden", coords: [50, 14] },
+    guesses: [],
+  };
+  const result = await room.act(state, { id: player.id, role: "player" }, {
+    type: "map-guess",
+    lat: 50.1,
+    lng: 14.1,
+  });
+  assert.deepEqual(result.result, {
+    accepted: true,
+    waiting: false,
+    revealed: true,
+  });
+  assert.equal(Object.hasOwn(result.result, "points"), false);
+  assert.equal(Object.hasOwn(result.result, "distanceKm"), false);
+  assert.equal(Object.hasOwn(result.result, "distanceBand"), false);
+});
