@@ -121,7 +121,8 @@ export class GameRoom {
  resolveQuiz(r,now){
  const correctIndex=r.question.correct,answer=r.question.a[correctIndex],results=[];
  for(const player of r.players){
- if(player.kickedAt||player.connected===false)continue;
+ if(player.kickedAt)continue;
+ if(player.connected===false){player.riskStake=0;player.powerPlayActive=false;player.secondChanceNextRound=false;player.secondChanceUsedThisRound=false;player.secondChanceWrongIndex=null;continue;}
  if(r.settings?.finalRounds&&r.round>r.settings.rounds-r.settings.finalRounds&&r.settings.duelFinal&&r.duelPlayerIds?.length===2&&!r.duelPlayerIds.includes(player.id))continue;
  const submission=r.answers?.[player.id]||null,answered=!!submission;
  const correct=answered&&submission.answerIndex===correctIndex;
