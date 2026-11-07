@@ -328,7 +328,7 @@ test("unsupported sabotage is rejected without consuming server-side charge", as
   assert.equal(host.powerReady,true);
   assert.equal(host.powerCharge,3);
   assert.equal(host.sabotagesUsed,undefined);
-  assert.equal(r.hazards,undefined);
+  assert.deepEqual(r.hazards,{});
 });
 
 test("power play consumes the full three-answer charge", async () => {
