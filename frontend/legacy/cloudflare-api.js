@@ -112,8 +112,8 @@
       async activatePower(){return api.room.action("activate-power");},
       watch(callback,{interval=900,code=roomCode}={}){
         if(!code)throw new Error("Není vybraná herní místnost.");
-        const id=Symbol("room-watch");let stopped=false,busy=false,last="";
-        const poll=async()=>{if(stopped||busy)return;busy=true;try{const state=await api.room.state(code);const signature=JSON.stringify(state);if(signature!==last){last=signature;callback(state,null);}}catch(error){callback(null,error)}finally{busy=false;}};
+        const id=Symbol("room-watch");let stopped=false,busy=false,last="",lastHeartbeat=0;
+        const poll=async()=>{if(stopped||busy)return;busy=true;try{if(Date.now()-lastHeartbeat>=5000){await api.room.action("heartbeat",{},code);lastHeartbeat=Date.now();}const state=await api.room.state(code);const signature=JSON.stringify(state);if(signature!==last){last=signature;callback(state,null);}}catch(error){callback(null,error)}finally{busy=false;}};
         poll();const timer=setInterval(poll,Math.max(400,interval));
         const stop=()=>{if(stopped)return;stopped=true;clearInterval(timer);subscriptions.delete(id)};
         subscriptions.set(id,stop);return stop;
