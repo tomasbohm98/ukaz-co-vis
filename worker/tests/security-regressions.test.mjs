@@ -327,3 +327,24 @@ test("blind-map guess response does not disclose distance or points", async () =
   assert.equal(Object.hasOwn(result.result, "distanceKm"), false);
   assert.equal(Object.hasOwn(result.result, "distanceBand"), false);
 });
+
+
+test("voluntarily leaving permanently revokes the room session", async () => {
+  const room = makeRoom();
+  const token = "d".repeat(64);
+  const player = {
+    id: "left-player",
+    tokenHash: await room.hash(token),
+    connected: false,
+    leftAt: Date.now(),
+  };
+  const state = {
+    hostHash: "not-host",
+    displayHash: null,
+    players: [player],
+  };
+  const request = new Request("https://room/action", {
+    headers: { authorization: "Bearer " + token },
+  });
+  assert.equal(await room.identity(request, state), null);
+});
