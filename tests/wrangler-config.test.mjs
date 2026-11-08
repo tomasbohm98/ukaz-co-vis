@@ -8,26 +8,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const databaseIds = new Map();
 
 for (const path of configs) {
-  test(path + " declares a valid D1 binding and migration directory", () => {
+  test(path + " declares valid D1 and Durable Object bindings", () => {
     const source = readFileSync(path, "utf8");
+    const lines = source.split(/\r?\n/);
+    const hasLine = (line) => lines.includes(line);
+
     assert.equal(source.includes("\\n"), false, "TOML must contain real line breaks");
-    assert.match(source, /^\\[\\[d1_databases\\]\\]$/m);
-    assert.match(source, /^binding = "DB"$/m);
-    assert.match(source, /^database_name = "[^"]+"$/m);
-    assert.match(source, /^migrations_dir = "migrations"$/m);
+    assert.ok(hasLine("[[d1_databases]]"));
+    assert.ok(hasLine('binding = "DB"'));
+    assert.ok(lines.some(line => /^database_name = "[^"]+"$/.test(line)));
+    assert.ok(hasLine('migrations_dir = "migrations"'));
     assert.equal(existsSync("worker/migrations"), true);
 
-    const id = source.match(/^database_id = "([^"]+)"$/m)?.[1];
+    const id = lines.find(line => line.startsWith("database_id = "))?.match(/^database_id = "([^"]+)"$/)?.[1];
     assert.ok(id, "D1 database_id must be explicitly declared");
     assert.ok(id === PLACEHOLDER || UUID.test(id),
       "database_id must be the documented setup placeholder or a valid Cloudflare D1 UUID");
     databaseIds.set(path, id);
 
-    assert.match(source, /^\\[\\[durable_objects\\.bindings\\]\\]$/m);
-    assert.match(source, /^name = "GAME_ROOMS"$/m);
-    assert.match(source, /^class_name = "GameRoom"$/m);
-    assert.match(source, /^\\[\\[migrations\\]\\]$/m);
-    assert.match(source, /^new_classes = \\["GameRoom"\\]$/m);
+    assert.ok(hasLine("[[durable_objects.bindings]]"));
+    assert.ok(hasLine('name = "GAME_ROOMS"'));
+    assert.ok(hasLine('class_name = "GameRoom"'));
+    assert.ok(hasLine("[[migrations]]"));
+    assert.ok(hasLine('new_classes = ["GameRoom"]'));
   });
 }
 
