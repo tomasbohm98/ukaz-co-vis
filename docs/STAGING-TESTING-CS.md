@@ -35,6 +35,10 @@ Pokud už projekt máš v jiné složce, spusť skript s parametrem:
 
 Skript nic nenasazuje do produkce a nemaže Firebase.
 
+## Nastavení Netlify
+
+Produkční deploy musí používat větev `migration/server-authoritative-engine-2026-11-07` (po sloučení oprav se do ní dostanou všechny změny). V Netlify nastav proměnnou prostředí `CLOUDFLARE_API_URL` na HTTPS základní URL nasazeného Workeru, například `https://ukaz-co-vis-game.<tvuj-subdomain>.workers.dev`. `netlify.toml` při buildu URL bezpečně vloží do statického klienta. Bez této proměnné build záměrně skončí chybou místo nasazení nefunkčního klienta.
+
 ## Co se zatím nespouští
 Nespouštěj starý `Deploy-Staging.ps1`. Ten patří k původní přechodné databázové vrstvě a není součástí finální architektury. Herní Worker zatím potřebuje dokončit D1 repository/API napojení; samotné vytvoření D1 databáze ještě nepřepíná frontend ani herní data.
 
