@@ -57,6 +57,12 @@ if (!legacyHtml.includes('src="./cloudflare-api.js"')) {
 if (legacyHtml.includes("const QUESTIONS_BY_CAT = {") || legacyHtml.includes("Které pohoří je nejdelším souvislým horským pásmem na souši?")) {
   throw new Error("Legacy frontend still contains the server-side quiz question bank or answer-key source");
 }
+if (legacyHtml.includes("const MAP_PLACES_DB = {") || legacyHtml.includes("function onLeafletMapClick")) {
+  throw new Error("Blind Map targets or scoring must not be implemented in the browser");
+}
+if (!legacyHtml.includes('room.start("blind_map"') || !apiClient.includes('async mapGuess(lat,lng)')) {
+  throw new Error("Blind Map solo and multiplayer must use the authoritative Worker actions");
+}
 if (legacyHtml.includes("cloudflare-db-client.js") || legacyHtml.includes("UKAZ_CLOUDFLARE_DB_URL")) {
   throw new Error("Legacy frontend still references the removed database compatibility client");
 }
