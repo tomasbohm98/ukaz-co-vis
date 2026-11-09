@@ -29,7 +29,7 @@ Last reviewed: 2026-11-09
 1. Run full browser and multi-device E2E on the classic quiz: lobby, category vote, scoring, second chance, sabotage, risk points, freeze, duel, pause/resume, early end, rematch and completion persistence. The runtime adapter no longer sends classic-meta/classic-player writes.
 2. Finish and validate original mode workflows. Blind Map, Drawing, Anagram and Bomb use server-authoritative actions, but still need complete multi-device UI verification. TV presentation still lacks a dedicated display-only screen; only a read-only display token/API helper exists.
 3. Reconcile D1 schema, identity/profile/statistics modules and all original counters. The historical player-statistics export has not been imported.
-4. Configure a real D1 database ID and binding in the intended Cloudflare environment. Both Wrangler configurations declare the `DB` D1 binding, but both `database_id` values remain deliberate non-deployable placeholders until real production and staging databases are provisioned.
+4. The production Wrangler config now contains the D1 ID for `ukaz-co-vis`; the staging Wrangler config still has a deliberate placeholder and must be populated from the actual staging D1 database. A configured ID in Git does not prove that the live Worker has its D1 binding or that the database schema is applied. No Worker deployment has been verified.
 5. Run real Cloudflare integration and multi-device browser tests, including reconnects, timers, role boundaries, hidden answers/prompts and all game modes.
 6. Only after validation and explicit approval, deploy the verified release and perform the production cutover.
 
@@ -38,6 +38,7 @@ Last reviewed: 2026-11-09
 - Active migration branch: `migration/server-authoritative-engine-2026-11-07`. Second-pass audit PR #7 is merged at `ef18e18c5d3e994df4a4c0d1858b8dcabdfccbfd`.
 - Merged audit-fix PR #6: https://github.com/tomasbohm98/ukaz-co-vis/pull/6. The merge commit is 14c58926dfa55495b9e6a24f4cfb182d1bafd3da; post-merge CI and staging verification are still required.
 - The first audit-fix PR CI passed on commit 9264ea9648cc32cc76f81eb536872a7d3ef5f440: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42573754052. Second-pass audit and post-merge CI passed on `ef18e18c5d3e994df4a4c0d1858b8dcabdfccbfd`: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42582197257.
+- Draft PR #10 adds a read-only `/api/health/ready` check for D1 schema and Durable Object availability plus a Windows PowerShell API/CORS preflight. Its CI run #301 passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42649881029. It has not been deployed or live-tested.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption, blind-map reveal synchronization, manual quiz reveal scoring, ability-charge reset after a wrong answer, quiz-only risk/power actions and Worker-enforced category selection.
 - CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
 
