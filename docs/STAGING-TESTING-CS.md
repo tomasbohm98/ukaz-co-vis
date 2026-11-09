@@ -14,7 +14,7 @@ Docker není pro tuto fázi potřeba. Wrangler používá Cloudflare přímo.
 Otevři PowerShell a spusť:
 
 ```powershell
-git clone --branch backend/repair-v1 --depth 1 https://github.com/tomasbohm98/ukaz-co-vis.git "$HOME\UkazCoVis"
+git clone --branch migration/server-authoritative-engine-2026-11-07 --depth 1 https://github.com/tomasbohm98/ukaz-co-vis.git "$HOME\UkazCoVis"
 cd "$HOME\UkazCoVis"
 Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\Pripravit-PC-a-D1.ps1
@@ -22,7 +22,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 Skript:
 1. ověří Git a Node.js,
-2. stáhne nebo bezpečně aktualizuje správnou vývojovou větev,
+2. stáhne nebo bezpečně aktualizuje aktuální server-authoritative větev,
 3. ověří přihlášení do Cloudflare a případně otevře autorizaci v prohlížeči,
 4. vytvoří staging D1 databázi, pokud ještě neexistuje,
 5. doplní její skutečné ID do konfigurace,
