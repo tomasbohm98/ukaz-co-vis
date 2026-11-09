@@ -501,3 +501,22 @@ test("stale host is handed over to the oldest active player", async () => {
   assert.equal(r.hostHash,guest.tokenHash===null?"b".repeat(64):r.hostHash);
   assert.equal(guest.tokenHash,null);
 });
+
+test("blind-map prompts are public but coordinates stay hidden until reveal", async () => {
+  const {room,values}=makeRoom(), p=player("host"), token="c".repeat(64);
+  const r=state({status:"waiting",phase:"lobby",mode:null,players:[p],hostPlayerId:p.id,question:null,endsAt:null,hostHash:await room.hash(token)});
+  values.set("room",r);
+  const started=await room.act(r,{id:p.id,role:"host"},{type:"start",mode:"blind_map",settings:{rounds:2,timeLimit:20,mapCategory:"mesta"}});
+  assert.equal(started.error,undefined);
+  const playing=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const playingState=await playing.json();
+  assert.ok(playingState.mapPrompt?.name);
+  assert.equal(playingState.mapTarget,null);
+  const [lat,lng]=r.mapTarget.coords;
+  const guessed=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat,lng});
+  assert.equal(guessed.result.revealed,true);
+  const revealed=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const revealedState=await revealed.json();
+  assert.equal(revealedState.mapTarget.name,r.mapTarget.name);
+  assert.equal(revealedState.guesses[0].points,200);
+});
