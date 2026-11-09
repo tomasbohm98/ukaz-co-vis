@@ -15,7 +15,7 @@ Last reviewed: 2026-11-09
 - D1 completion persistence, identity handling and the one-way historical-statistics SQL importer have automated tests. The importer only converts a user-supplied export into SQL; it does not connect to Firebase or Cloudflare. It is intentionally retained until historical data import and reconciliation are complete.
 - Historical original HTML and recovery snapshots under `backups/` and `recovery/` remain offline rollback artifacts only; they must never be deployed.
 - The legacy classic game-end stats write is read-only: the UI shows saved D1 stats but does not persist client-reported scores. Completed-game statistics are persisted by the Worker from its authoritative room ledger.
-- No production deployment or historical statistics import has been performed. Firebase source data and archived recovery material have not been deleted.
+- Historical profiles, statistics, achievements and game results will not be imported. The new production environment starts with zero player history; the Firebase export is retained only as an archive. No production Worker deployment or D1 schema migration has been performed yet.
 
 ## Target architecture
 
@@ -33,21 +33,21 @@ Last reviewed: 2026-11-09
 5. Run real Cloudflare integration and multi-device browser tests, including reconnects, timers, role boundaries, hidden answers/prompts and all game modes.
 6. Only after validation and explicit approval, deploy the verified release and perform the production cutover.
 
-## Verified CI and working branch
+## Verified CI and production source
 
-- Active migration branch: `migration/server-authoritative-engine-2026-11-07`. Second-pass audit PR #7 is merged at `ef18e18c5d3e994df4a4c0d1858b8dcabdfccbfd`.
-- Merged audit-fix PR #6: https://github.com/tomasbohm98/ukaz-co-vis/pull/6. The merge commit is 14c58926dfa55495b9e6a24f4cfb182d1bafd3da; post-merge CI and staging verification are still required.
-- The first audit-fix PR CI passed on commit 9264ea9648cc32cc76f81eb536872a7d3ef5f440: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42573754052. Second-pass audit and post-merge CI passed on `ef18e18c5d3e994df4a4c0d1858b8dcabdfccbfd`: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42582197257.
-- PR #10 (merged) adds a read-only `/api/health/ready` check for D1 schema and Durable Object availability plus a Windows PowerShell API/CORS preflight. CI runs #301 and #302 passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42649881029 and https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42649973262. The endpoint is merged to this working branch but has not been deployed or live-tested.
-- PR #11 (merged) extends readiness checks to require `player_identities`; CI run #305 passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42652778598.
-- PR #12 (merged) records successful Anagram and Drawing results/rewards in the D1 game ledger and fixes winner-state reset; CI run #308 passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42653145050.
-- PR #14 (merged) hardens game-mode security: stale moderator presence no longer silently transfers host privileges; numeric gameplay inputs require actual JSON numbers; regression tests cover Drawing/Anagram attempts and private prompts, display-token read-only access, Bomb deadlines/handoff, Blind Map privacy and stale-host recovery. CI run #312 passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42654633486. Post-merge migration CI run #313 passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42654735005.
-- The game-mode security audit is documented in `docs/security-audit-game-modes-2026-11-09.md`. Production read-only D1 preflight and Wrangler dry-run passed in run #7: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42654735030. This did not apply migrations or deploy the Worker.
-- Regression coverage includes server-side sabotage charge consumption, Power Play consumption, blind-map reveal synchronization, manual quiz reveal scoring, ability-charge reset after a wrong answer, quiz-only risk/power actions and Worker-enforced category selection.
-- CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
+- Canonical production source branch: `main`. The complete Cloudflare release candidate was merged into `main` in commit `23ce690e2f89c2bbcb84d336fa3497e7c51e1861`; the source branch is now the single place for production changes.
+- The old migration, feature and audit branches remain preserved for traceability. They are not configured as production release sources. Accepted game, security, persistence and leaderboard work is represented in the production tree; stale branches are not blindly copied over it.
+- The production workflow now runs from `main`. It performs a read-only D1 migration preflight, syntax checks, frontend/API checks, authoritative game and security tests, persistence/identity/statistics tests, SQL tests and a Wrangler production dry-run. Actual deployment remains manually gated by the `DEPLOY` input.
+- Full validation run `42674910477` completed successfully, including the read-only production D1 migration check and Wrangler dry-run. The deploy job was skipped as intended.
+- The five-player end-to-end simulation is now part of CI. Its preceding migration-branch run also passed.
+- The production Worker URL last returned `Hello World!` rather than the game API. The Worker has therefore not yet been verified live. The next release must deploy the application Worker, apply D1 migrations and pass `/api/health/ready` for both D1 and Durable Objects.
+- The production D1 database is `ukaz-co-vis`. Its application schema was empty at the last direct check; migrations `0001`–`0004` remain to be applied. Do not import historical player data.
+- Netlify is configured in `netlify.toml` to inject the production Worker URL during the frontend build.
 
 ## Release safety
 
-- Production `main`, Firebase data/configuration and live Cloudflare resources have not been changed.
-- No Firebase service is used by the active runtime. Retain the offline export importer and archived recovery sources until D1 import reconciliation, Cloudflare runtime tests and rollback checks are complete. Do not delete the source Firebase project/data before that reconciliation.
-- The presence of D1 SQL migrations or passing SQLite tests does not prove that a live D1 database is provisioned or bound to the Worker.
+- The production Worker deployment and D1 migrations are still pending. A passing CI run or Wrangler dry-run does not mean the live API is deployed.
+- The release workflow first validates the candidate. The actual deploy job only runs when the manual input is exactly `DEPLOY`; it applies the four D1 migrations, deploys the Worker and checks health, API version, CORS and D1/Durable Object readiness.
+- Cloudflare D1 migration apply automatically captures a backup before applying migrations. Keep the old Cloudflare databases and archived branches until the live API and all game modes have passed runtime verification.
+- Historical player profiles, statistics, achievements and game results are intentionally not imported. New player history starts from zero. The Firebase export is archive-only.
+- Historical original HTML and recovery snapshots under `backups/` and `recovery/` remain rollback artifacts only; they must never be deployed.
