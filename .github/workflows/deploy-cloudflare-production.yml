@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       confirm_production:
-        description: "Type DEPLOY to authorize a production deployment"
+        description: "Type CHECK_ONLY for read-only preflight, or DEPLOY to authorize production release"
         required: true
+        default: CHECK_ONLY
         type: string
 
 permissions:
@@ -17,7 +18,6 @@ concurrency:
 
 jobs:
   validate:
-    if: ${{ inputs.confirm_production == 'DEPLOY' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +35,12 @@ jobs:
           node --check worker/identity.js
       - name: Validate Wrangler D1 configuration
         run: node --test tests/wrangler-config.test.mjs
+      - name: Read production D1 migration state (read-only preflight)
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.156.0 d1 migrations list ukaz-co-vis --remote --config wrangler.toml
       - name: Check primary and legacy frontend migration
         run: node tests/check-frontend.mjs
       - name: Test legacy Cloudflare API client
@@ -58,6 +64,7 @@ jobs:
 
   deploy:
     needs: validate
+    if: ${{ inputs.confirm_production == 'DEPLOY' }}
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -67,12 +74,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Inspect production D1 migration state
-        working-directory: worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.156.0 d1 migrations list ukaz-co-vis --remote --config wrangler.toml
       - name: Apply production D1 migrations
         working-directory: worker
         env:
@@ -123,7 +124,28 @@ jobs:
               }
               const version = await versionResponse.json();
               if (version.ok !== true || version.apiVersion !== "1.2.0") throw new Error(`Unexpected version payload: ${JSON.stringify(version)}`);
-              console.log(`Worker healthy: API ${version.apiVersion}; engine ${health.engine}`);
+              const preflight = await fetch(`${base}/api/identity`, {
+                method: "OPTIONS",
+                headers: {
+                  Origin: origin,
+                  "Access-Control-Request-Method": "POST",
+                  "Access-Control-Request-Headers": "content-type,authorization"
+                },
+                signal: AbortSignal.timeout(10000)
+              });
+              if (preflight.status !== 204) throw new Error(`CORS preflight HTTP ${preflight.status}`);
+              if (preflight.headers.get("access-control-allow-origin") !== origin) {
+                throw new Error("CORS preflight does not allow the published Netlify origin");
+              }
+              const allowedMethods = (preflight.headers.get("access-control-allow-methods") || "").toUpperCase();
+              if (!allowedMethods.split(",").map(value => value.trim()).includes("POST")) {
+                throw new Error("CORS preflight does not allow POST");
+              }
+              const allowedHeaders = (preflight.headers.get("access-control-allow-headers") || "").toLowerCase();
+              if (!allowedHeaders.includes("content-type") || !allowedHeaders.includes("authorization")) {
+                throw new Error("CORS preflight does not allow Content-Type and Authorization");
+              }
+              console.log(`Worker healthy: API ${version.apiVersion}; engine ${health.engine}; Netlify CORS preflight passed`);
               process.exit(0);
             } catch (error) {
               lastError = error;
