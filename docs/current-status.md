@@ -34,9 +34,9 @@ Last reviewed: 2026-11-09
 
 ## Verified CI and working branch
 
-- Active migration branch: `migration/server-authoritative-engine-2026-11-07`. Second-pass audit fixes are in PR #7.
+- Active migration branch: `migration/server-authoritative-engine-2026-11-07`. Second-pass audit PR #7 is merged at `ef18e18c5d3e994df4a4c0d1858b8dcabdfccbfd`.
 - Merged audit-fix PR #6: https://github.com/tomasbohm98/ukaz-co-vis/pull/6. The merge commit is 14c58926dfa55495b9e6a24f4cfb182d1bafd3da; post-merge CI and staging verification are still required.
-- The first audit-fix PR CI passed on commit 9264ea9648cc32cc76f81eb536872a7d3ef5f440: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42573754052. The second-pass audit PR #7 is undergoing CI; see https://github.com/tomasbohm98/ukaz-co-vis/pull/7.
+- The first audit-fix PR CI passed on commit 9264ea9648cc32cc76f81eb536872a7d3ef5f440: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42573754052. Second-pass audit and post-merge CI passed on `ef18e18c5d3e994df4a4c0d1858b8dcabdfccbfd`: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42582197257.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption, blind-map reveal synchronization, manual quiz reveal scoring, ability-charge reset after a wrong answer, quiz-only risk/power actions and Worker-enforced category selection.
 - CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
 
