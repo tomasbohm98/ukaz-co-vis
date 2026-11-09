@@ -142,7 +142,7 @@ export async function persistCompletedGame(db, room) {
         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
       .bind(p.id, winnerIds.has(p.id) ? 1 : 0, p.score, p.score,
         winnerIds.has(p.id) ? 1 : 0, p.correctAnswers, p.sabotagesUsed, p.roundsPlayed,
-        mode === "blind_map" ? 1 : 0, p.mapPoints, p.mapHits, gameId));
+        p.mapRounds > 0 ? 1 : 0, p.mapPoints, p.mapHits, gameId));
   }
 
   statements.push(db.prepare(`UPDATE game_completion_events
