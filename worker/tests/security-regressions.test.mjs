@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { GameRoom } from "../worker.js";
 import worker from "../worker.js";
 import { handleStatsRequest } from "../stats.js";
+import { handleProfileRequest } from "../profile.js";
 
 function makeRoom() {
   const values = new Map();
@@ -10,6 +11,7 @@ function makeRoom() {
     async get(key) { return values.get(key) ?? null; },
     async put(key, value) { values.set(key, structuredClone(value)); },
     async setAlarm() {},
+    async deleteAll() { values.clear(); },
   };
   const ctx = {
     storage,
@@ -259,10 +261,11 @@ test("blind-map state hides target, exact guesses and current-round score", asyn
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.mapTarget, null);
+  assert.deepEqual(body.mapPrompt, { name: "Secret target", label: "Secret target", icon: "📍" });
   assert.deepEqual(body.guesses, [{ playerId: player.id, at: 1234 }]);
   assert.equal(body.players[0].score, 0);
   assert.equal(body.scores[player.id], 0);
-  assert.equal(JSON.stringify(body).includes("Secret target"), false);
+  assert.equal(JSON.stringify(body).includes("coords"), false);
   assert.equal(JSON.stringify(body).includes("50.08"), false);
 });
 
@@ -879,4 +882,217 @@ test("achievement-locked sabotage types require persisted D1 unlock thresholds",
     type: "set-hazard", target: target.id, round: 2, hazardType: "bomb",
   });
   assert.equal(unlocked.result.scheduled, true);
+});
+
+
+test("arbitrary room join is edge-rate-limited before a room Durable Object is created", async () => {
+  let roomObjectLookups = 0;
+  const env = {
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get(id) {
+        if (String(id).startsWith("rate:join:")) {
+          return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "RATE_LIMITED" }), { status: 429 }) };
+        }
+        roomObjectLookups++;
+        return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "ROOM_NOT_FOUND" }), { status: 404 }) };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://game.test/api/rooms/ZZZZZZ/join", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.9" },
+    body: JSON.stringify({ name: "Attacker" })
+  }), env);
+  assert.equal(response.status, 429);
+  assert.equal(roomObjectLookups, 0);
+});
+
+test("profile endpoints are rate-limited before querying identity or D1", async () => {
+  const env = {
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get(id) {
+        assert.equal(id, "rate:profile:192.0.2.10");
+        return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "RATE_LIMITED" }), { status: 429 }) };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://game.test/api/profile/me", {
+    headers: { authorization: "Bearer " + "a".repeat(64), "CF-Connecting-IP": "192.0.2.10" }
+  }), env);
+  assert.equal(response.status, 429);
+});
+
+test("expired rooms stop retrying failed D1 completion writes and are deleted", async () => {
+  const room = makeRoom();
+  room.env.DB = { prepare() { throw new Error("D1 unavailable"); } };
+  room.testValues.set("room", {
+    code: "ABC234", status: "finished", phase: "end", expiresAt: Date.now() - 1,
+    persistenceAttempts: 8, players: []
+  });
+  await room.alarm();
+  assert.equal(room.testValues.has("room"), false);
+});
+
+test("drawing storage is bounded by stroke count and total point count", async () => {
+  const room = makeRoom();
+  const drawer = { id: "drawer", connected: true, score: 0 };
+  const state = {
+    players: [drawer], mode: "drawing", phase: "playing", drawerId: drawer.id,
+    answer: "Praha", endsAt: Date.now() + 30000,
+    strokes: Array.from({ length: 120 }, () => ({ points: Array.from({ length: 120 }, () => ({ x: 0.5, y: 0.5 })) }))
+  };
+  const result = await room.act(state, { id: drawer.id, role: "player" }, {
+    type: "stroke", points: Array.from({ length: 120 }, () => ({ x: 0.2, y: 0.8 }))
+  });
+  assert.equal(result.error, undefined);
+  assert.ok(state.strokes.length <= 120);
+  assert.ok(state.strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 6000);
+});
+
+
+test("left and kicked players do not consume active room capacity", async () => {
+  const room = makeRoom();
+  const players = Array.from({ length: 19 }, (_, index) => ({
+    id: "active-" + index, name: "Active", connected: true, joinedAt: Date.now(), lastSeenAt: Date.now()
+  }));
+  players.push({ id: "left", name: "Left", connected: false, leftAt: Date.now(), joinedAt: Date.now() });
+  room.testValues.set("room", {
+    code: "ABC234", status: "waiting", phase: "lobby", players,
+    expiresAt: Date.now() + 60_000, hostPlayerId: "active-0"
+  });
+  const response = await room.fetch(new Request("https://room/join", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.11" },
+    body: JSON.stringify({ name: "Replacement", playerId: "replacement" })
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).ok, true);
+  assert.equal(room.testValues.get("room").players.length, 21);
+});
+
+
+test("profile PATCH rejects oversized JSON before issuing a profile update", async () => {
+  let profileWrites = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            async first() {
+              return sql.includes("SELECT i.player_id") ? { playerId: "player-1", displayName: "Player" } : null;
+            },
+            async run() {
+              if (sql.includes("UPDATE players SET display_name")) profileWrites++;
+              return { meta: { changes: 0 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  const payload = JSON.stringify({ displayName: "Player", extra: "x".repeat(17_000) });
+  const response = await handleProfileRequest(new Request("https://game.test/api/profile/me", {
+    method: "PATCH",
+    headers: { authorization: "Bearer " + "d".repeat(64), "content-type": "application/json", "content-length": String(new TextEncoder().encode(payload).length) },
+    body: payload
+  }), { DB: db });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_JSON");
+  assert.equal(profileWrites, 0);
+});
+
+test("profile PATCH rejects non-HTTPS avatar URLs", async () => {
+  let profileWrites = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            async first() {
+              return sql.includes("SELECT i.player_id") ? { playerId: "player-1", displayName: "Player" } : null;
+            },
+            async run() {
+              if (sql.includes("UPDATE players SET display_name")) profileWrites++;
+              return { meta: { changes: 0 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  const response = await handleProfileRequest(new Request("https://game.test/api/profile/me", {
+    method: "PATCH",
+    headers: { authorization: "Bearer " + "e".repeat(64), "content-type": "application/json" },
+    body: JSON.stringify({ displayName: "Player", avatarUrl: "javascript:alert(1)" })
+  }), { DB: db });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_AVATAR");
+  assert.equal(profileWrites, 0);
+});
+
+test("rivalry stats preserve two opponents with the same display name", async () => {
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            async first() {
+              if (sql.includes("SELECT i.player_id")) return { playerId: "self", displayName: "Me" };
+              if (sql.includes("SELECT p.display_name")) return {
+                display_name: "Me", games_played: 4, games_won: 2, total_points: 900,
+                best_score: 300, best_streak: 3, total_correct: 8, total_sabotages_used: 0,
+                map_games_played: 0, map_best_points: 0, map_best_hits: 0,
+                map_total_hits: 0, map_total_points: 0, updated_at: null
+              };
+              return null;
+            },
+            async all() {
+              if (sql.includes("SELECT category, played")) return { results: [] };
+              if (sql.includes("FROM rivalries")) return { results: [
+                { playerId: "opponent-1", displayName: "Alex", games: 2, wins: 1, losses: 1, ties: 0 },
+                { playerId: "opponent-2", displayName: "Alex", games: 3, wins: 2, losses: 1, ties: 0 }
+              ] };
+              return { results: [] };
+            },
+            async run() { return { meta: { changes: 0 } }; }
+          };
+        }
+      };
+    }
+  };
+  const response = await handleStatsRequest(new Request("https://game.test/api/stats/me", {
+    headers: { authorization: "Bearer " + "f".repeat(64) }
+  }), { DB: db });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(Object.keys(body.stats.rivalries).length, 2);
+  assert.ok(body.stats.rivalries["opponent-1"]);
+  assert.ok(body.stats.rivalries["opponent-2"]);
+});
+
+
+test("a stale disconnected player can rejoin a waiting room without a voluntary leave marker", async () => {
+  const room = makeRoom();
+  room.testValues.set("room", {
+    code: "ABC234", status: "waiting", phase: "lobby", hostPlayerId: "host",
+    players: [
+      { id: "host", name: "Host", connected: true, joinedAt: Date.now(), lastSeenAt: Date.now() },
+      { id: "guest", name: "Guest", connected: false, joinedAt: Date.now(), lastSeenAt: Date.now() - 60_000 }
+    ],
+    expiresAt: Date.now() + 60_000
+  });
+  const response = await room.fetch(new Request("https://room/join", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.12" },
+    body: JSON.stringify({ name: "Guest back", playerId: "guest" })
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.rejoined, true);
+  assert.equal(body.playerId, "guest");
+  const saved = room.testValues.get("room").players.find(player => player.id === "guest");
+  assert.equal(saved.connected, true);
+  assert.equal(saved.leftAt, null);
 });

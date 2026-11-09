@@ -45,6 +45,12 @@ const apiClient = fs.readFileSync("frontend/legacy/cloudflare-api.js", "utf8");
 if (/firebase-(app|database)-compat\.js|firebase\.initializeApp|firebaseConfig/i.test(legacyHtml)) {
   throw new Error("Legacy frontend still contains Firebase SDK/configuration");
 }
+if (legacyHtml.includes('d.innerHTML = `<span class="shape">${SHAPES[i]}</span>${text}`;')) {
+  throw new Error("Host quiz renders custom answer text without HTML escaping");
+}
+if (!legacyHtml.includes('d.innerHTML = `<span class="shape">${SHAPES[i]}</span>${escapeHtml(text)}`;')) {
+  throw new Error("Host quiz must escape custom answer text before rendering");
+}
 if (!legacyHtml.includes('src="./cloudflare-api.js"')) {
   throw new Error("Legacy frontend is missing its explicit Cloudflare API client");
 }

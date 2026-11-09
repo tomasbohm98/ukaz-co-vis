@@ -39,7 +39,7 @@ test("completed-game persistence binds the completion ledger ID at the correct S
     hostPlayerId: "p1",
     players: [
       { id: "p1", score: 120, correctCount: 3, sabotagesUsed: 2, roundsPlayed: 5 },
-      { id: "p2", score: 80, correctCount: 2, sabotagesUsed: 0, roundsPlayed: 5 }
+      { id: "p2", score: 80, correctCount: 2, sabotagesUsed: 0, roundsPlayed: 5, connected: false }
     ],
     roundHistory: [
       { round: 1, mode: "quiz", playerId: "p1", category: "Zeměpis", questionId: "q1", answerIndex: 2, correctIndex: 2, answered: true, correct: true, pointsDelta: 150 },
