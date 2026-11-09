@@ -16,7 +16,7 @@ The patch:
 
 The recovered game UI is `legacy/index.html` (the directory name is historical; it is not a Firebase runtime). It now uses `legacy/cloudflare-api.js` and explicit Cloudflare Worker/Durable Object APIs for room lifecycle, room state, player state, reactions and custom questions. It does not load a Firebase SDK, Firebase configuration, a generic database client or a Firebase-compatible Worker.
 
-The UI migration is not yet feature-complete. The classic quiz screen still contains legacy metadata/player-state orchestration and must be migrated to native Worker actions before release. The online blind-map screen now uses the Worker blind_map mode, server-held target coordinates, server scoring and D1 completion persistence. Do not treat the branch as production-ready until classic quiz, drawing, anagram, bomb, TV presentation and multi-device browser flows are fully tested.
+The UI migration is not yet feature-complete. The classic quiz screen retains legacy helper names for compatibility, but runtime adapters disable classic-meta/classic-player writes. Quiz state is read from Worker room state and gameplay actions use native Worker endpoints. Full multi-device E2E verification is still required. The online blind-map screen now uses the Worker blind_map mode, server-held target coordinates, server scoring and D1 completion persistence. Do not treat the branch as production-ready until classic quiz, drawing, anagram, bomb, TV presentation and multi-device browser flows are fully tested.
 
 The responsive stylesheet does not change game rules or backend behavior.
 
