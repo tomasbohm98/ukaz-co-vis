@@ -270,3 +270,47 @@ test("five-player room rejects unauthorized controls and duplicate submissions u
   assert.equal(payloads.filter(x => x.status === 409 && x.body.error === "ALREADY_ANSWERED").length, 1);
   assert.equal((await room.load()).answers[players[1].id] !== undefined, true);
 });
+
+test("five-player quiz final duel restricts answers to the two finalists", async () => {
+  const { room, players, act } = await createFivePlayerRoom();
+  let state = await start(room, players, act, "quiz", {
+    rounds: 2,
+    finalRounds: 1,
+    duelFinal: true
+  });
+
+  for (const player of players) {
+    state = await room.load();
+    const p = state.players.find(x => x.id === player.id);
+    await act(player, { type: "answer", answerIndex: answerIndexFor(state, p, state.question.correct) });
+  }
+  state = await room.load();
+  assert.equal(state.phase, "reveal");
+  await act(players[0], { type: "next" });
+
+  state = await room.load();
+  assert.equal(state.round, 2);
+  assert.equal(state.duelPlayerIds.length, 2);
+  const finalists = new Set(state.duelPlayerIds);
+  for (const player of players.filter(p => !finalists.has(p.id))) {
+    const response = await room.fetch(new Request("https://room/action", {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${player.token}` },
+      body: JSON.stringify({ type: "answer", answerIndex: 0 })
+    }));
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error, "FINAL_DUEL_SPECTATOR");
+  }
+
+  for (const player of players.filter(p => finalists.has(p.id))) {
+    state = await room.load();
+    const p = state.players.find(x => x.id === player.id);
+    await act(player, { type: "answer", answerIndex: answerIndexFor(state, p, state.question.correct) });
+  }
+  state = await room.load();
+  assert.equal(state.phase, "reveal");
+  assert.equal(state.lastResult.results.length, 2);
+  await act(players[0], { type: "next" });
+  state = await room.load();
+  assert.equal(state.status, "finished");
+});
