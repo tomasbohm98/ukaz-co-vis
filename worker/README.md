@@ -20,7 +20,7 @@ The retired generic Realtime Database compatibility Worker, its Durable Object b
 - `GAME_ROOMS` — Durable Object namespace for authoritative room state.
 - `DB` — D1 database binding required by identity, profile, custom-question and persistent-statistics routes.
 
-Both Wrangler configurations now declare the required `DB` D1 binding and migrations directory. The production `wrangler.toml` intentionally uses `CREATE_D1_DATABASE_FIRST` as a non-deployable placeholder because no real database ID is available in this repository session. Create the database and replace that value before deployment. The staging configuration also has its own placeholder. Do not deploy until the target Cloudflare resources and Durable Object migration history have been checked.
+Both Wrangler configurations declare the required `DB` D1 binding and migrations directory. Production is configured to use the provisioned Cloudflare D1 database `ukaz-co-vis` (ID `d1300a9f-b5e1-4250-b7cf-d05364cdf530`). The staging configuration remains separate. The production Worker currently has no live bindings; its first deployment must register the `GameRoom` Durable Object class using the candidate `v1` migration and apply the four D1 migrations. The release workflow first lists remote migration state, applies pending migrations, deploys the Worker, then verifies JSON health/version responses and CORS for the Netlify origin. Do not treat the candidate as production-ready until those live checks pass.
 
 ## Release status
 
