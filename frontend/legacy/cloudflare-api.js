@@ -1,9 +1,10 @@
 /* Explicit domain API for the legacy game UI. No Firebase-style paths or generic data writes. */
 (function(){
   "use strict";
-  const API=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").replace(/\/+$/,"");
+  const configured=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").trim();
+  const API=configured&&!configured.includes("__")&&/^https?:\/\//i.test(configured)?configured.replace(/\/+$/,""):"";
   const IDENTITY_KEY="ukaz-player-identity-v1";
-  let identityToken=null, roomToken=null, roomCode=null, roomTokens={};
+  let identityToken=null, roomToken=null, roomCode=null, roomTokens={}, displayTokens={};
   const subscriptions=new Map();
 
   async function request(path,{method="GET",body,token=roomToken}={}){
@@ -29,9 +30,9 @@
     identityToken=created.identityToken;try{localStorage.setItem(IDENTITY_KEY,identityToken)}catch{}
     return identityToken;
   }
-  function setRoom(code,token){roomCode=code;roomToken=token;if(code&&token)roomTokens[code]=token;try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code,token,rooms:roomTokens}));}catch{}}
+  function setRoom(code,token,display=null){roomCode=code;roomToken=token;if(code&&token)roomTokens[code]=token;if(code&&display)displayTokens[code]=display;try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code,token,rooms:roomTokens,displays:displayTokens}));}catch{}}
   function tokenFor(code){return roomTokens[code]||(code===roomCode?roomToken:null)}
-  function restoreRoom(){try{const s=JSON.parse(sessionStorage.getItem("ukaz-room-session-v1")||"null");if(s&&s.rooms&&typeof s.rooms==="object")roomTokens=s.rooms;if(s&&s.code&&s.token){roomCode=s.code;roomToken=s.token;roomTokens[s.code]=s.token;}}catch{}}
+  function restoreRoom(){try{const s=JSON.parse(sessionStorage.getItem("ukaz-room-session-v1")||"null");if(s&&s.rooms&&typeof s.rooms==="object")roomTokens=s.rooms;if(s&&s.displays&&typeof s.displays==="object")displayTokens=s.displays;if(s&&s.code&&s.token){roomCode=s.code;roomToken=s.token;roomTokens[s.code]=s.token;}}catch{}}
   restoreRoom();
 
   const api={
@@ -41,7 +42,7 @@
       const identity=await ensureIdentity();
       await api.profile.update({displayName:name});
       const created=await request("/api/rooms",{method:"POST",body:{name},token:identity});
-      setRoom(created.roomCode,created.hostToken);
+      setRoom(created.roomCode,created.hostToken,created.displayToken);
       if(mode!=="quiz")await api.room.action("start",{mode,settings});
       return created;
     },
@@ -53,7 +54,7 @@
       return joined;
     },
     setRoom,
-    clearRoom(code=roomCode){if(code)delete roomTokens[code];if(code===roomCode){roomCode=null;roomToken=null;}try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code:roomCode,token:roomToken,rooms:roomTokens}));}catch{}},
+    clearRoom(code=roomCode){if(code){delete roomTokens[code];delete displayTokens[code];}if(code===roomCode){roomCode=null;roomToken=null;}try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code:roomCode,token:roomToken,rooms:roomTokens,displays:displayTokens}));}catch{}},
     get roomCode(){return roomCode;},
     async statsMe(){const identity=await ensureIdentity();return request("/api/stats/me",{token:identity});},
     async recordMapResult(){return {recorded:false,serverAuthoritative:true};},
@@ -84,6 +85,7 @@
     room:{
       async preview(code){if(!code)throw new Error("Chybí kód místnosti.");return request("/api/rooms/"+encodeURIComponent(code)+"/preview",{token:null});},
       async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state",{token:tokenFor(code)});},
+      async displayState(code=roomCode){if(!code||!displayTokens[code])throw new Error("Pro tuto místnost není uložený TV přístupový token.");return request("/api/rooms/"+encodeURIComponent(code)+"/state",{token:displayTokens[code]});},
       async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra},token:tokenFor(code)});},
       async classicMeta(code=roomCode){const state=await api.room.state(code);return state.classicMeta||null;},
       async setClassicMeta(meta,code=roomCode){return api.room.action("classic-meta",{meta},code);},

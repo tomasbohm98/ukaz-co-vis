@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Repo = 'https://github.com/tomasbohm98/ukaz-co-vis.git'
-$Branch = 'backend/repair-v1'
+$Branch = 'migration/server-authoritative-engine-2026-11-07'
 $DbName = 'ukaz-co-vis-staging'
 $ConfigTemplate = Join-Path $ProjectPath 'worker\wrangler.staging.toml'
 $Config = Join-Path $ProjectPath 'worker\wrangler.staging.local.toml'

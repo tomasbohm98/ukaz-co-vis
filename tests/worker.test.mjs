@@ -307,10 +307,14 @@ test("leave and kick preserve the player record but remove them from active answ
   assert.equal(r.orderIds.includes(guest.id),false);
 });
 
-test("host cannot leave its own room and ordinary players cannot kick", async () => {
-  const {room}=makeRoom(), host=player("host"), guest=player("guest");
-  const r=state({players:[host,guest],hostPlayerId:host.id});
-  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"leave"})).error,"HOST_CANNOT_LEAVE");
+test("host can leave safely by transferring moderation to an active player", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");guest.tokenHash="b".repeat(64);
+  const r=state({players:[host,guest],hostPlayerId:host.id,hostHash:"a".repeat(64)});
+  const left=await room.act(r,{id:host.id,role:"host"},{type:"leave"});
+  assert.equal(left.result.hostTransferred,true);
+  assert.equal(r.hostPlayerId,guest.id);
+  assert.equal(r.hostHash,"b".repeat(64));
+  assert.equal(guest.tokenHash,null);
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
 });
 
@@ -441,4 +445,82 @@ test("quiz category allowlist is enforced by the Worker for every selected quest
   assert.equal(r.question.cat,allowed);
   assert.equal(r.question.correct>=0,true);
   assert.equal(r.question.correct<r.question.a.length,true);
+});
+
+
+test("concurrent room actions are serialized and cannot submit the same answer twice", async () => {
+  const {room,values}=makeRoom(), p=player("host"), token="f".repeat(64);
+  const r=state({players:[p],hostPlayerId:p.id,hostHash:await room.hash(token),answers:{}});
+  values.set("room",r);
+  const makeRequest=()=>new Request("https://room/action",{method:"POST",headers:{Authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({type:"answer",answerIndex:0})});
+  const [first,second]=await Promise.all([room.fetch(makeRequest()),room.fetch(makeRequest())]);
+  const statuses=[first.status,second.status].sort((a,b)=>a-b);
+  assert.deepEqual(statuses,[200,409]);
+  const saved=values.get("room");
+  assert.equal(Object.keys(saved.answers).length,1);
+  assert.equal(saved.phase,"reveal");
+});
+
+test("shuffled answer order is mapped back to the server answer key", async () => {
+  const {room}=makeRoom(), p=player("p1");
+  const r=state({players:[p],question:{id:"q",q:"Q",a:["correct","wrong"],correct:0}});
+  p.answerOrder=[1,0];p.answerOrderRound=1;
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:1});
+  assert.equal(result.error,undefined);
+  assert.equal(r.lastResult.results[0].correct,true);
+});
+
+test("server rejects a hidden half-sabotage answer even if a modified client submits it", async () => {
+  const {room}=makeRoom(), p=player("p1");
+  const r=state({players:[p],question:{id:"q",q:"Q",a:["correct","wrong A","wrong B","wrong C"],correct:0}});
+  p.halfHiddenRound=1;p.halfHiddenIndices=[2];
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex:2});
+  assert.equal(result.error,"HIDDEN_ANSWER");
+});
+
+test("freeze challenge enforces a minimum interval between taps", async () => {
+  const {room}=makeRoom(), p=player("p1");
+  const r=state({players:[p]});p.freezeRound=1;
+  const first=await room.act(r,{id:p.id,role:"host"},{type:"freeze-tap"});
+  const second=await room.act(r,{id:p.id,role:"host"},{type:"freeze-tap"});
+  assert.equal(first.error,undefined);
+  assert.equal(second.error,"TAP_TOO_FAST");
+});
+
+test("bomb handoff follows the original turn order when the holder has already left", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b"), c=player("c");
+  b.connected=false;
+  const r=state({players:[a,b,c],orderIds:["a","b","c"],holderId:"b",mode:"bomb"});
+  const next=await room.passBomb(r,"b");
+  assert.equal(next,"c");
+});
+
+test("stale host is handed over to the oldest active player", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");
+  const r=state({players:[host,guest],hostPlayerId:host.id,hostHash:"a".repeat(64),updatedAt:Date.now()-60000});
+  host.lastSeenAt=Date.now()-60000;guest.lastSeenAt=Date.now();
+  guest.tokenHash="b".repeat(64);
+  room.refreshPresence(r);
+  assert.equal(r.hostPlayerId,guest.id);
+  assert.equal(r.hostHash,guest.tokenHash===null?"b".repeat(64):r.hostHash);
+  assert.equal(guest.tokenHash,null);
+});
+
+test("blind-map prompts are public but coordinates stay hidden until reveal", async () => {
+  const {room,values}=makeRoom(), p=player("host"), token="c".repeat(64);
+  const r=state({status:"waiting",phase:"lobby",mode:null,players:[p],hostPlayerId:p.id,question:null,endsAt:null,hostHash:await room.hash(token)});
+  values.set("room",r);
+  const started=await room.act(r,{id:p.id,role:"host"},{type:"start",mode:"blind_map",settings:{rounds:2,timeLimit:20,mapCategory:"mesta"}});
+  assert.equal(started.error,undefined);
+  const playing=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const playingState=await playing.json();
+  assert.ok(playingState.mapPrompt?.name);
+  assert.equal(playingState.mapTarget,null);
+  const [lat,lng]=r.mapTarget.coords;
+  const guessed=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat,lng});
+  assert.equal(guessed.result.revealed,true);
+  const revealed=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const revealedState=await revealed.json();
+  assert.equal(revealedState.mapTarget.name,r.mapTarget.name);
+  assert.equal(revealedState.guesses[0].points,200);
 });

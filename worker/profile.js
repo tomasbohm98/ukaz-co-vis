@@ -23,7 +23,8 @@ export async function handleProfileRequest(req,env){
     const hasAvatar=Object.prototype.hasOwnProperty.call(body,"avatarUrl");
     const avatarUrl=hasAvatar?(body.avatarUrl==null?null:String(body.avatarUrl).trim()):null;
     await env.DB.prepare("UPDATE players SET display_name=?2,avatar_url=CASE WHEN ?3=1 THEN ?4 ELSE avatar_url END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1").bind(identity.playerId,displayName,hasAvatar?1:0,avatarUrl).run();
-    return reply({ok:true,profile:{playerId:identity.playerId,displayName,avatarUrl}});
+    const saved=await env.DB.prepare("SELECT avatar_url AS avatarUrl FROM players WHERE id=?1 LIMIT 1").bind(identity.playerId).first();
+    return reply({ok:true,profile:{playerId:identity.playerId,displayName,avatarUrl:saved?.avatarUrl??null}});
   }
   return reply({ok:false,error:"NOT_FOUND"},404);
 }

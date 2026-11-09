@@ -46,11 +46,13 @@ export async function handleCustomQuestionRequest(req,env){
     const b=await readJson(req);
     if(!validQuestion(b))return reply({ok:false,error:"INVALID_QUESTION"},400);
     const id=crypto.randomUUID();
-    await env.DB.prepare(`INSERT INTO custom_questions
+    const inserted=await env.DB.prepare(`INSERT INTO custom_questions
       (id,owner_player_id,category,question,answers_json,correct_index,explanation,is_public)
-      VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`)
+      SELECT ?1,?2,?3,?4,?5,?6,?7,?8
+      WHERE (SELECT COUNT(*) FROM custom_questions WHERE owner_player_id=?2)<100`)
       .bind(id,identity.playerId,b.category.trim(),b.question.trim(),JSON.stringify(b.answers.map(x=>x.trim())),
         b.correctIndex,b.explanation?.trim()||null,b.isPublic===true?1:0).run();
+    if(!inserted.meta?.changes)return reply({ok:false,error:"QUESTION_QUOTA_REACHED",limit:100},429);
     return reply({ok:true,id},201);
   }
 
