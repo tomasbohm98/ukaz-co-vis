@@ -579,7 +579,7 @@ test("Blind Map ignores client-supplied scores and rejects late guesses", async 
 test("readiness endpoint verifies the live D1 schema and Durable Object binding", async () => {
   const worker = (await import("../worker/worker.js")).default;
   const requiredTables = [
-    "players", "player_stats", "player_category_stats", "games", "game_players",
+    "players", "player_identities", "player_stats", "player_category_stats", "games", "game_players",
     "game_round_results", "rivalries", "custom_questions", "achievements",
     "player_achievements", "question_usage", "migration_imports", "game_completion_events"
   ];
@@ -664,4 +664,45 @@ test("readiness endpoint fails closed when the D1 schema is incomplete", async (
   assert.equal(body.status, "not_ready");
   assert.equal(body.checks.d1.error, "D1_SCHEMA_INCOMPLETE");
   assert.equal(body.checks.durableObjects.status, "ok");
+});
+
+
+test("readiness endpoint requires the persistent identity table", async () => {
+  const worker = (await import("../worker/worker.js")).default;
+  const requiredTables = [
+    "players", "player_stats", "player_category_stats", "games", "game_players",
+    "game_round_results", "rivalries", "custom_questions", "achievements",
+    "player_achievements", "question_usage", "migration_imports", "game_completion_events"
+  ];
+  const requiredColumns = [
+    "player_id", "games_played", "games_won", "total_points", "best_score",
+    "current_streak", "best_streak", "total_correct", "total_sabotages_used",
+    "total_rounds", "map_games_played", "map_best_points", "map_best_hits",
+    "map_total_hits", "map_total_points", "updated_at"
+  ];
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          async first() { return { ok: 1 }; },
+          async all() {
+            if (sql.includes("sqlite_master")) return { results: requiredTables.map(name => ({ name })) };
+            if (sql.includes("PRAGMA table_info")) return { results: requiredColumns.map(name => ({ name })) };
+            return { results: [] };
+          }
+        };
+      }
+    },
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get() {
+        return { fetch: async () => new Response(JSON.stringify({ ok: true, service: "game-room" }), { status: 200 }) };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://game.test/api/health/ready"), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.ok, false);
+  assert.equal(body.checks.d1.error, "D1_SCHEMA_INCOMPLETE");
 });
