@@ -1,12 +1,12 @@
 # Current status
 
-Last reviewed: 2026-11-06
+Last reviewed: 2026-11-09
 
 ## Legacy backend retirement status
 
 - The active frontend contains no Firebase SDK/configuration, no `db.ref()` calls and no generic database-compatibility client.
 - The retired generic Realtime Database Worker (`worker/legacy-worker.js`), `LegacyDatabase` Durable Object, `LEGACY_DB` Wrangler binding, legacy staging config, compatibility tests and retired bridge deployment scripts have been deleted from this branch.
-- Classic quiz and online map room creation/join now use the Worker room API and six-character Durable Object room codes. Room metadata, player presentation state, polling listeners and reactions use explicit room domain actions/state; the generic compatibility client was deleted.
+- Room creation/join use the Worker room API and six-character Durable Object room codes. The online blind-map UI now uses native blind_map start/guess/next actions and server-held coordinates; it no longer writes classic metadata. The classic quiz UI still contains legacy metadata/player-state orchestration and is not yet release-ready.
 - `frontend/legacy/cloudflare-api.js` retains per-room authorization sessions and exposes explicit identity, profile, room, classic-session, statistics, custom-question CRUD and gameplay methods.
 - The recovered UI now loads owned custom questions from D1, migrates its prior localStorage question set once when needed, and performs create/edit/delete/import through the authenticated custom-question API. localStorage remains a recovery/cache copy, not the source of truth.
 - The primary `frontend/index.html` is a separate Cloudflare test client, not a complete replacement for the recovered legacy UI.
@@ -25,8 +25,8 @@ Last reviewed: 2026-11-06
 
 ## Verified remaining work
 
-1. Replace the recovered classic UI's host-written classic session metadata and player-reported score snapshots with the native Worker quiz state/actions. The Worker now has the authoritative quiz primitives, but the recovered UI still uses the legacy metadata/player-state flow; therefore the complete classic game is not yet cheat-resistant. Then port online-map orchestration, finale, duel, rematch and all special ability effects.
-2. Port and validate all original rules and modes. The Worker currently supports five basic modes, but original features such as secret category, full special abilities/effects, duel finale, rematch and original TV/mobile workflows are not fully migrated.
+1. Migrate the recovered classic quiz UI from disabled classic-meta/classic-player actions to native Worker state/actions. The Worker has authoritative quiz primitives, but the old UI still writes legacy metadata/player state and therefore the complete classic game is not yet usable or cheat-resistant. Port and validate finale, duel, rematch and all special ability presentation.
+2. Finish and validate original mode workflows. Blind Map is now server-authoritative; TV presentation still lacks a dedicated display-only screen, and Drawing/Anagram/Bomb need complete multi-device UI verification.
 3. Reconcile D1 schema, identity/profile/statistics modules and all original counters. The historical player-statistics export has not been imported.
 4. Configure a real D1 database ID and binding in the intended Cloudflare environment. `worker/wrangler.toml` currently has no D1 binding; `worker/wrangler.staging.toml` contains a deliberate non-deployable placeholder until a real database is provisioned.
 5. Run real Cloudflare integration and multi-device browser tests, including reconnects, timers, role boundaries, hidden answers/prompts and all game modes.
@@ -35,7 +35,7 @@ Last reviewed: 2026-11-06
 ## Verified CI and working branch
 
 - Isolated branch: `migration/full-cloudflare-cutover-2026-11-06`, based on `feature/persistent-player-identity`.
-- Draft PR #3: https://github.com/tomasbohm98/ukaz-co-vis/pull/3 (does not target production/main).
+- PR #6: https://github.com/tomasbohm98/ukaz-co-vis/pull/6 (open; do not deploy until CI and staging checks pass).
 - The latest CI run after the Worker quiz-rule hardening and category allowlist changes passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42213665637.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption, blind-map reveal synchronization, manual quiz reveal scoring, ability-charge reset after a wrong answer, quiz-only risk/power actions and Worker-enforced category selection.
 - CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
