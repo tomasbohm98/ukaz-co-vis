@@ -114,6 +114,21 @@ jobs:
               if (health.ok !== true || health.service !== "ukaz-co-vis-game" || health.apiVersion !== "1.2.0" || health.engine !== "cloudflare-durable-objects") {
                 throw new Error(`Unexpected health payload: ${JSON.stringify(health)}`);
               }
+              const readyResponse = await fetch(`${base}/api/health/ready`, {
+                headers: { Origin: origin, Accept: "application/json" },
+                signal: AbortSignal.timeout(10000)
+              });
+              if (!readyResponse.ok) throw new Error(`Readiness HTTP ${readyResponse.status}`);
+              if (!readyResponse.headers.get("content-type")?.includes("application/json")) {
+                throw new Error("Readiness endpoint did not return JSON");
+              }
+              if (readyResponse.headers.get("access-control-allow-origin") !== origin) {
+                throw new Error("Readiness endpoint CORS does not allow the published Netlify origin");
+              }
+              const ready = await readyResponse.json();
+              if (ready.ok !== true || ready.status !== "ready" || ready.checks?.d1?.status !== "ok" || ready.checks?.durableObjects?.status !== "ok") {
+                throw new Error(`Worker dependencies are not ready: ${JSON.stringify(ready)}`);
+              }
               const versionResponse = await fetch(`${base}/api/version`, {
                 headers: { Origin: origin, Accept: "application/json" },
                 signal: AbortSignal.timeout(10000)
