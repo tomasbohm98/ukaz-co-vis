@@ -1,7 +1,8 @@
 /* Explicit domain API for the legacy game UI. No Firebase-style paths or generic data writes. */
 (function(){
   "use strict";
-  const API=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").replace(/\/+$/,"");
+  const configured=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").trim();
+  const API=configured&&!configured.includes("__")&&/^https?:\/\//i.test(configured)?configured.replace(/\/+$/,""):"";
   const IDENTITY_KEY="ukaz-player-identity-v1";
   let identityToken=null, roomToken=null, roomCode=null, roomTokens={};
   const subscriptions=new Map();
