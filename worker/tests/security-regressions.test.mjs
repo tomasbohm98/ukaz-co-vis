@@ -10,6 +10,7 @@ function makeRoom() {
     async get(key) { return values.get(key) ?? null; },
     async put(key, value) { values.set(key, structuredClone(value)); },
     async setAlarm() {},
+    async deleteAll() { values.clear(); },
   };
   const ctx = {
     storage,
@@ -259,10 +260,11 @@ test("blind-map state hides target, exact guesses and current-round score", asyn
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.mapTarget, null);
+  assert.deepEqual(body.mapPrompt, { name: "Secret target", label: "Secret target", icon: "📍" });
   assert.deepEqual(body.guesses, [{ playerId: player.id, at: 1234 }]);
   assert.equal(body.players[0].score, 0);
   assert.equal(body.scores[player.id], 0);
-  assert.equal(JSON.stringify(body).includes("Secret target"), false);
+  assert.equal(JSON.stringify(body).includes("coords"), false);
   assert.equal(JSON.stringify(body).includes("50.08"), false);
 });
 
@@ -879,4 +881,71 @@ test("achievement-locked sabotage types require persisted D1 unlock thresholds",
     type: "set-hazard", target: target.id, round: 2, hazardType: "bomb",
   });
   assert.equal(unlocked.result.scheduled, true);
+});
+
+
+test("arbitrary room join is edge-rate-limited before a room Durable Object is created", async () => {
+  let roomObjectLookups = 0;
+  const env = {
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get(id) {
+        if (String(id).startsWith("rate:join:")) {
+          return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "RATE_LIMITED" }), { status: 429 }) };
+        }
+        roomObjectLookups++;
+        return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "ROOM_NOT_FOUND" }), { status: 404 }) };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://game.test/api/rooms/ZZZZZZ/join", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.9" },
+    body: JSON.stringify({ name: "Attacker" })
+  }), env);
+  assert.equal(response.status, 429);
+  assert.equal(roomObjectLookups, 0);
+});
+
+test("profile endpoints are rate-limited before querying identity or D1", async () => {
+  const env = {
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get(id) {
+        assert.equal(id, "rate:account:192.0.2.10");
+        return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "RATE_LIMITED" }), { status: 429 }) };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://game.test/api/profile/me", {
+    headers: { authorization: "Bearer " + "a".repeat(64), "CF-Connecting-IP": "192.0.2.10" }
+  }), env);
+  assert.equal(response.status, 429);
+});
+
+test("expired rooms stop retrying failed D1 completion writes and are deleted", async () => {
+  const room = makeRoom();
+  room.env.DB = { prepare() { throw new Error("D1 unavailable"); } };
+  room.testValues.set("room", {
+    code: "ABC234", status: "finished", phase: "end", expiresAt: Date.now() - 1,
+    persistenceAttempts: 8, players: []
+  });
+  await room.alarm();
+  assert.equal(room.testValues.has("room"), false);
+});
+
+test("drawing storage is bounded by stroke count and total point count", async () => {
+  const room = makeRoom();
+  const drawer = { id: "drawer", connected: true, score: 0 };
+  const state = {
+    players: [drawer], mode: "drawing", phase: "playing", drawerId: drawer.id,
+    answer: "Praha", endsAt: Date.now() + 30000,
+    strokes: Array.from({ length: 120 }, () => ({ points: Array.from({ length: 120 }, () => ({ x: 0.5, y: 0.5 })) }))
+  };
+  const result = await room.act(state, { id: drawer.id, role: "player" }, {
+    type: "stroke", points: Array.from({ length: 120 }, () => ({ x: 0.2, y: 0.8 }))
+  });
+  assert.equal(result.error, undefined);
+  assert.ok(state.strokes.length <= 120);
+  assert.ok(state.strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 6000);
 });
