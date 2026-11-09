@@ -19,7 +19,7 @@ export async function handleProfileRequest(req,env){
     let body;try{body=await req.json()}catch{return reply({ok:false,error:"INVALID_JSON"},400)}
     const displayName=String(body?.displayName??"").trim().replace(/[<>]/g,"").slice(0,24);
     if(!displayName)return reply({ok:false,error:"NAME_REQUIRED"},400);
-    if(body.avatarUrl!=null&&String(body.avatarUrl).length>500)return reply({ok:false,error:"INVALID_AVATAR"},400);
+    if(body.avatarUrl!=null&&(typeof body.avatarUrl!=="string"||body.avatarUrl.length>500||!/^https:\/\//i.test(body.avatarUrl.trim())))return reply({ok:false,error:"INVALID_AVATAR"},400);
     const hasAvatar=Object.prototype.hasOwnProperty.call(body,"avatarUrl");
     const avatarUrl=hasAvatar?(body.avatarUrl==null?null:String(body.avatarUrl).trim()):null;
     await env.DB.prepare("UPDATE players SET display_name=?2,avatar_url=CASE WHEN ?3=1 THEN ?4 ELSE avatar_url END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1").bind(identity.playerId,displayName,hasAvatar?1:0,avatarUrl).run();
