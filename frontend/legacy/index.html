@@ -2312,7 +2312,7 @@ function loadHostQuestionUI(){
   item.a.forEach((text,i)=>{
     const d = document.createElement('div');
     d.className = `host-answer opt-${i}`;
-    d.innerHTML = `<span class="shape">${SHAPES[i]}</span>${text}`;
+    d.innerHTML = `<span class="shape">${SHAPES[i]}</span>${escapeHtml(text)}`;
     wrap.appendChild(d);
   });
 
