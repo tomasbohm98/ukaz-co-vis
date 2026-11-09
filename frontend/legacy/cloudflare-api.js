@@ -86,7 +86,6 @@
       async preview(code){if(!code)throw new Error("Chybí kód místnosti.");return request("/api/rooms/"+encodeURIComponent(code)+"/preview",{token:null});},
       async state(code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/state",{token:tokenFor(code)});},
       async displayState(code=roomCode){if(!code||!displayTokens[code])throw new Error("Pro tuto místnost není uložený TV přístupový token.");return request("/api/rooms/"+encodeURIComponent(code)+"/state",{token:displayTokens[code]});},
-      async displayState(code=roomCode){if(!code||!displayTokens[code])throw new Error("Pro tuto místnost není uložený TV přístupový token.");return request("/api/rooms/"+encodeURIComponent(code)+"/state",{token:displayTokens[code]});},
       async action(type,extra={},code=roomCode){if(!code)throw new Error("Není vybraná herní místnost.");return request("/api/rooms/"+encodeURIComponent(code)+"/action",{method:"POST",body:{type,...extra},token:tokenFor(code)});},
       async classicMeta(code=roomCode){const state=await api.room.state(code);return state.classicMeta||null;},
       async setClassicMeta(meta,code=roomCode){return api.room.action("classic-meta",{meta},code);},
