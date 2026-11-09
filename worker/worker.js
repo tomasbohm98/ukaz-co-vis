@@ -36,7 +36,7 @@ async function readinessCheck(env){
    if(Number(probe?.ok)!==1)throw new Error("D1 probe failed");
    const tableRows=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
    const tables=new Set((tableRows.results||[]).map(row=>row.name));
-   const requiredTables=["players","player_stats","player_category_stats","games","game_players","game_round_results","rivalries","custom_questions","achievements","player_achievements","question_usage","migration_imports","game_completion_events"];
+   const requiredTables=["players","player_identities","player_stats","player_category_stats","games","game_players","game_round_results","rivalries","custom_questions","achievements","player_achievements","question_usage","migration_imports","game_completion_events"];
    const missingTables=requiredTables.filter(name=>!tables.has(name));
    const columnRows=await env.DB.prepare("PRAGMA table_info(player_stats)").all();
    const columns=new Set((columnRows.results||[]).map(row=>row.name));
