@@ -524,3 +524,53 @@ test("blind-map prompts are public but coordinates stay hidden until reveal", as
   assert.equal(revealedState.mapTarget.name,r.mapTarget.name);
   assert.equal(revealedState.guesses[0].points,200);
 });
+
+
+test("Blind Map is server-scored, counts missed rounds, and completes a solo game", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({status:"waiting",mode:null,phase:"lobby",players:[p],hostPlayerId:p.id,usedMaps:[],guesses:[]});
+  const started=await room.act(r,{id:p.id,role:"host"},{type:"start",mode:"blind_map",settings:{rounds:2,timeLimit:60,mapCategory:"mesta"}});
+  assert.equal(started.error,undefined);
+  assert.equal(r.mode,"blind_map");
+  assert.ok(r.mapTarget?.id);
+  const firstId=r.mapTarget.id;
+  const [lat,lng]=r.mapTarget.coords;
+  const guess=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat,lng,points:999999});
+  assert.equal(guess.error,undefined);
+  assert.equal(p.score,200);
+  assert.equal(p.mapPointsThisGame,200);
+  assert.equal(p.mapHitsThisGame,1);
+  assert.equal(p.mapRoundsThisGame,1);
+  assert.equal(r.phase,"reveal");
+  const next=await room.act(r,{id:p.id,role:"host"},{type:"next"});
+  assert.equal(next.error,undefined);
+  assert.equal(r.round,2);
+  assert.notEqual(r.mapTarget.id,firstId);
+  r.phase="timeout";
+  const finished=await room.act(r,{id:p.id,role:"host"},{type:"next"});
+  assert.equal(finished.error,undefined);
+  assert.equal(r.status,"finished");
+  assert.equal(r.phase,"end");
+  assert.equal(p.mapRoundsThisGame,2);
+  assert.equal(p.mapPointsThisGame,200);
+  assert.equal(r.roundHistory.length,2);
+  assert.equal(r.roundHistory[1].answered,false);
+});
+
+test("Blind Map rejects unknown categories before choosing a target", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({status:"waiting",mode:null,phase:"lobby",players:[p],hostPlayerId:p.id,usedMaps:[]});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"start",mode:"blind_map",settings:{rounds:2,timeLimit:20,mapCategory:"not-a-category"}});
+  assert.equal(result.error,"INVALID_MAP_CATEGORY");
+});
+
+test("Blind Map ignores client-supplied scores and rejects late guesses", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"blind_map",players:[p],mapTarget:{id:"target",name:"Target",coords:[50,14]},guesses:[]});
+  const result=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:0,lng:0,points:500000});
+  assert.equal(result.error,undefined);
+  assert.equal(p.score,0);
+  r.round=2;r.mapTarget={id:"target-2",name:"Target 2",coords:[50,14]};r.mapGuessedRound=null;r.phase="playing";r.endsAt=Date.now()-1;
+  const late=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
+  assert.equal(late.error,"TIME_EXPIRED");
+});
