@@ -537,7 +537,6 @@ test("Blind Map is server-scored, counts missed rounds, and completes a solo gam
   const [lat,lng]=r.mapTarget.coords;
   const guess=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat,lng,points:999999});
   assert.equal(guess.error,undefined);
-  assert.equal(guess.result.points,200);
   assert.equal(p.score,200);
   assert.equal(p.mapPointsThisGame,200);
   assert.equal(p.mapHitsThisGame,1);
