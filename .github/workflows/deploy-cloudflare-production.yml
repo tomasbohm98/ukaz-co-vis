@@ -1,6 +1,9 @@
 name: Deploy Cloudflare production Worker
 
 on:
+  push:
+    branches:
+      - migration/server-authoritative-engine-2026-11-07
   workflow_dispatch:
     inputs:
       confirm_production:
