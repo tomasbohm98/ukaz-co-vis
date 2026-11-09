@@ -67,7 +67,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: ${{ inputs.confirm_production == 'DEPLOY' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_production == 'DEPLOY' }}
     runs-on: ubuntu-latest
     environment: production
     steps:
