@@ -3365,362 +3365,144 @@ document.querySelectorAll('#map-online-cat-picker .map-cat-btn').forEach(btn => 
   });
 });
 
-el('map-online-create-btn').addEventListener('click', async () => {
-  if (!cloudflareReady) return;
-  const name = el('map-online-name-input').value.trim();
-  const errEl = el('map-online-create-error');
-  errEl.textContent = '';
-  if (!name) { errEl.textContent = 'Zadej své jméno.'; return; }
-  el('map-online-create-btn').disabled = true;
+let mapOnlineWatchStop=null;
+let mapOnlineStateKey="";
+let mapOnlineCurrentState=null;
 
-  mapOnlineHost = true;
-  myName = name;
-  const created = await window.ukazCloudflareAPI.createRoom(name);
-  mapOnlineCode = created.roomCode; roomCode = mapOnlineCode; myId = created.playerId;
-  try { localStorage.setItem('ukazCoNevisPlayerName', name); } catch(e){}
-
-  me = {
-    id: myId, name, avatar: selectedAvatar, score: 0,
-    lastAnsweredRound: -1, lastLat: null, lastLng: null
-  };
-
-  const initMeta = {
-    gameMode: 'map_online',
-    phase: 'map_lobby',
-    round: 0,
-    category: mapOnlineSelectedCat,
-    nonce: 0,
-    createdAt: Date.now()
-  };
-
-  await setMeta(mapOnlineCode, initMeta);
-  await setPlayer(mapOnlineCode, myId, me);
-
-  el('map-online-code-display').textContent = mapOnlineCode;
-  renderQRCode('map-online-qr', joinUrlForCode(mapOnlineCode));
-  showScreen('map-online-host-lobby-screen');
-
-  listenPlayers(mapOnlineCode, players => {
-    latestPlayers = players;
-    if (phase === 'map_lobby') {
-      el('map-online-count-badge').textContent = players.length + (players.length === 1 ? ' hráč připojen' : ' hráčů připojeno');
-      el('map-online-player-list').innerHTML = players.map(p => `
-        <div class="player-chip">${avatarFigureHtml(p.avatar,"sm")}<div class="pname">${escapeHtml(p.name)}</div>${p.id !== myId ? `<button type="button" class="kick-btn" data-pid="${p.id}" title="Vyhodit">✕</button>` : ''}</div>
-      `).join('');
-      el('map-online-player-list').querySelectorAll('.kick-btn').forEach(b => {
-        b.addEventListener('click', () => kickPlayer(b.dataset.pid));
-      });
+function watchMapOnlineRoom(){
+  if(mapOnlineWatchStop)mapOnlineWatchStop();
+  mapOnlineStateKey="";
+  mapOnlineWatchStop=window.ukazCloudflareAPI.room.watch(state=>{
+    if(!state)return;
+    mapOnlineCurrentState=state;latestPlayers=state.players||[];mapOnlineHost=state.viewer?.role==="host";phase=state.phase;round=state.round||0;
+    if(state.phase==="lobby"){
+      const listId=mapOnlineHost?"map-online-player-list":"map-online-player-player-list",list=el(listId);
+      if(list)list.innerHTML=latestPlayers.map(p=>'<div class="player-chip">'+avatarFigureHtml(p.avatar,"sm")+'<div class="pname">'+escapeHtml(p.name)+'</div>'+(mapOnlineHost&&p.id!==myId?'<button type="button" class="kick-btn" data-pid="'+p.id+'" title="Vyhodit">✕</button>':"")+'</div>').join("");
+      if(mapOnlineHost){const count=el("map-online-count-badge");if(count)count.textContent=latestPlayers.length+(latestPlayers.length===1?" hráč připojen":" hráčů připojeno");list?.querySelectorAll(".kick-btn").forEach(b=>b.addEventListener("click",()=>kickPlayer(b.dataset.pid)));}
+      return;
     }
-  });
+    const key=state.phase+":"+state.round;
+    if(state.mode==="blind_map"&&state.phase==="playing"&&key!==mapOnlineStateKey){mapOnlineStateKey=key;applyMapOnlineQuestion(state);return;}
+    if(state.mode==="blind_map"&&["reveal","timeout"].includes(state.phase)&&key!==mapOnlineStateKey){mapOnlineStateKey=key;applyMapOnlineReveal(state);return;}
+    if(state.phase==="end"&&key!==mapOnlineStateKey){mapOnlineStateKey=key;applyMapOnlineEnd(state);}
+  },{interval:850,code:mapOnlineCode});
+}
 
-  listenMeta(mapOnlineCode, m => {
-    if (!m) return;
-    phase = m.phase;
-    round = m.round;
-    if (phase === 'map_question') applyMapOnlineQuestion(m);
-    if (phase === 'map_reveal') applyMapOnlineReveal(m);
-    if (phase === 'map_end') applyMapOnlineEnd(m);
-  });
+async function mapOnlineCreate(){
+  if(!cloudflareReady)return;
+  const name=el("map-online-name-input").value.trim(),err=el("map-online-create-error");err.textContent="";
+  if(!name){err.textContent="Zadej své jméno.";return;}
+  const btn=el("map-online-create-btn");btn.disabled=true;
+  try{
+    mapOnlineHost=true;myName=name;
+    const created=await window.ukazCloudflareAPI.createRoom(name);
+    mapOnlineCode=created.roomCode;roomCode=mapOnlineCode;myId=created.playerId;
+    await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
+    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+    me={id:myId,name,avatar:selectedAvatar,score:0};
+    el("map-online-code-display").textContent=mapOnlineCode;renderQRCode("map-online-qr",joinUrlForCode(mapOnlineCode));showScreen("map-online-host-lobby-screen");watchMapOnlineRoom();
+  }catch(error){err.textContent="Místnost se nepodařilo vytvořit: "+(error.message||"chyba serveru");}
+  finally{btn.disabled=false;}
+}
+el("map-online-create-btn").addEventListener("click",mapOnlineCreate);
 
-  el('map-online-create-btn').disabled = false;
+el("map-online-join-btn").addEventListener("click",async()=>{
+  if(!cloudflareReady)return;
+  const code=el("map-online-code-input").value.trim().toUpperCase(),name=el("map-online-joinname-input").value.trim(),err=el("map-online-join-error");err.textContent="";
+  if(!/^[A-Z0-9]{6}$/.test(code)){err.textContent="Zadej platný šestimístný kód.";return;}
+  if(!name){err.textContent="Zadej své jméno.";return;}
+  const btn=el("map-online-join-btn");btn.disabled=true;
+  try{
+    const preview=await window.ukazCloudflareAPI.room.preview(code);
+    if(preview.status!=="waiting"||preview.phase!=="lobby"){err.textContent="Hra už probíhá.";return;}
+    mapOnlineHost=false;
+    const joined=await window.ukazCloudflareAPI.joinRoom(code,name);
+    roomCode=code;mapOnlineCode=code;myId=joined.playerId;myName=name;
+    await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
+    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+    me={id:myId,name,avatar:selectedAvatar,score:0};
+    el("map-online-player-code-display").textContent=roomCode;showScreen("map-online-player-lobby-screen");watchMapOnlineRoom();
+  }catch(error){err.textContent="Připojení se nezdařilo: "+(error.message||"chyba serveru");}
+  finally{btn.disabled=false;}
 });
 
-el('map-online-join-btn').addEventListener('click', async () => {
-  if (!cloudflareReady) return;
-  const code = el('map-online-code-input').value.trim().toUpperCase();
-  const name = el('map-online-joinname-input').value.trim();
-  const errEl = el('map-online-join-error');
-  errEl.textContent = '';
-  if (!code || code.length !== 6) { errEl.textContent = 'Zadej platný 6znakový kód.'; return; }
-  if (!name) { errEl.textContent = 'Zadej své jméno.'; return; }
-
-  el('map-online-join-btn').disabled = true;
-  const meta = await getMetaOnce(code);
-  if (!meta) { errEl.textContent = 'Místnost nenalezena.'; el('map-online-join-btn').disabled = false; return; }
-  if (meta.phase !== 'map_lobby') { errEl.textContent = 'Hra už probíhá.'; el('map-online-join-btn').disabled = false; return; }
-
-  mapOnlineHost = false;
-  const joined = await window.ukazCloudflareAPI.joinRoom(code,name);
-  roomCode = code; mapOnlineCode = code; myId = joined.playerId;
-  myName = name;
-  try { localStorage.setItem('ukazCoNevisPlayerName', name); } catch(e){}
-
-  me = {
-    id: myId, name, avatar: selectedAvatar, score: 0,
-    lastAnsweredRound: -1, lastLat: null, lastLng: null
-  };
-  await setPlayer(roomCode, myId, me);
-
-  el('map-online-player-code-display').textContent = roomCode;
-  showScreen('map-online-player-lobby-screen');
-
-  listenPlayers(roomCode, players => {
-    latestPlayers = players;
-    if (phase === 'map_lobby') {
-      el('map-online-player-player-list').innerHTML = players.map(p => `
-        <div class="player-chip">${avatarFigureHtml(p.avatar,"sm")}<div class="pname">${escapeHtml(p.name)}</div></div>
-      `).join('');
-    }
-  });
-
-  listenMeta(roomCode, m => {
-    if (!m) return;
-    phase = m.phase;
-    round = m.round;
-    if (phase === 'map_question') applyMapOnlineQuestion(m);
-    if (phase === 'map_reveal') applyMapOnlineReveal(m);
-    if (phase === 'map_end') applyMapOnlineEnd(m);
-  });
-
-  el('map-online-join-btn').disabled = false;
-});
-
-el('map-online-start-btn').addEventListener('click', () => {
-  introFanfare();
-  startMapOnlineNextRound();
-});
-
-function getMapPoolForCat(catName) {
-  if (catName === 'all') {
-    let all = [];
-    for (const k in MAP_PLACES_DB) { all = all.concat(MAP_PLACES_DB[k]); }
-    return all;
-  }
-  return MAP_PLACES_DB[catName] || MAP_PLACES_DB.mesta;
+async function startMapOnlineNextRound(){
+  if(!mapOnlineHost)return;
+  try{
+    if(mapOnlineCurrentState?.phase==="lobby")await window.ukazCloudflareAPI.room.start("blind_map",{rounds:10,timeLimit:20,mapCategory:mapOnlineSelectedCat||"all"});
+    else if(["reveal","timeout"].includes(mapOnlineCurrentState?.phase))await window.ukazCloudflareAPI.room.next();
+  }catch(error){console.warn("Blind map round:",error);alert("Nepodařilo se pokračovat: "+(error.message||"chyba serveru"));}
 }
+el("map-online-start-btn").addEventListener("click",()=>{introFanfare();startMapOnlineNextRound();});
 
-let mapOnlineUsedKeys = [];
-let mapOnlineLastCat = null;
-
-async function startMapOnlineNextRound() {
-  round++;
-  const isLast = round > 10;
-  if (isLast) {
-    await setMeta(mapOnlineCode || roomCode, { phase: 'map_end', round: 10 });
-    return;
-  }
-
-  const metaData = await getMetaOnce(mapOnlineCode || roomCode);
-  const cat = metaData.category || 'all';
-  const pool = getMapPoolForCat(cat);
-  const available = pool.filter(q => !mapOnlineUsedKeys.includes(q.name));
-  const finalPool = available.length ? available : pool;
-  const target = finalPool[Math.floor(Math.random()*finalPool.length)];
-  mapOnlineUsedKeys.push(target.name);
-
-  await setMeta(mapOnlineCode || roomCode, {
-    gameMode: 'map_online',
-    phase: 'map_question',
-    round: round,
-    category: cat,
-    target: target,
-    questionStartedAt: Date.now(),
-    nonce: Math.random()
-  });
-}
-
-function initLeafletMapOnlineIfNeeded() {
-  if (!mapOnlineInstance) {
-    mapOnlineInstance = L.map('leaflet-map-online', {
-      center: [49.85, 15.47],
-      zoom: 7.8,
-      minZoom: 7.5,
-      maxZoom: 12,
-      zoomSnap: 0.5,
-      zoomControl: true,
-      attributionControl: false,
-      maxBounds: [[48.3, 12.0], [51.3, 19.0]],
-      maxBoundsViscosity: 1.0
-    });
-
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-      subdomains: 'abcd',
-      maxZoom: 19
-    }).addTo(mapOnlineInstance);
-
-    mapOnlineInstance.on('click', e => {
-      if (phase !== 'map_question' || mapOnlineGuessSubmitted) return;
-      submitMapOnlineGuess(e.latlng.lat, e.latlng.lng);
-    });
+function initLeafletMapOnlineIfNeeded(){
+  if(!mapOnlineInstance){
+    mapOnlineInstance=L.map("leaflet-map-online",{center:[49.85,15.47],zoom:7.8,minZoom:7.5,maxZoom:12,zoomSnap:0.5,zoomControl:true,attributionControl:false,maxBounds:[[48.3,12.0],[51.3,19.0]],maxBoundsViscosity:1.0});
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",{subdomains:"abcd",maxZoom:19}).addTo(mapOnlineInstance);
+    mapOnlineInstance.on("click",e=>{if(mapOnlineCurrentState?.phase==="playing"&&!mapOnlineGuessSubmitted)submitMapOnlineGuess(e.latlng.lat,e.latlng.lng);});
   }
 }
 
-function applyMapOnlineQuestion(m) {
-  showScreen('map-online-game-screen');
-  setTimeout(() => {
-    initLeafletMapOnlineIfNeeded();
-    mapOnlineInstance.invalidateSize();
-  }, 100);
-
-  mapOnlineGuessSubmitted = false;
-  mapOnlineActiveLayers.forEach(l => mapOnlineInstance.removeLayer(l));
-  mapOnlineActiveLayers = [];
-  el('map-online-result-banner').classList.remove('visible');
-
-  const target = m.target;
-  el('map-online-cat-badge').innerHTML = `${target.icon} ${target.label.toUpperCase()}`;
-  el('map-online-target-name').textContent = target.name;
-  el('map-online-round-val').textContent = m.round;
-
-  const codeToUse = mapOnlineCode || roomCode;
-  
-  // Start countdown timer for round (20s)
-  clearInterval(mapOnlineTimerHandle);
-  const startTime = m.questionStartedAt || Date.now();
-  const ROUND_TIME = 20;
-
-  mapOnlineTimerHandle = setInterval(async () => {
-    if (phase !== 'map_question') { clearInterval(mapOnlineTimerHandle); return; }
-    const elapsed = (Date.now() - startTime) / 1000;
-    const remaining = Math.max(0, Math.round(ROUND_TIME - elapsed));
-    el('map-online-timer-num').textContent = remaining;
-
-    const r = 18; const circumference = 2 * Math.PI * r;
-    const circle = el('map-online-timer-circle');
-    if (circle) {
-      circle.style.strokeDasharray = circumference;
-      circle.style.strokeDashoffset = circumference * (1 - (remaining / ROUND_TIME));
-      circle.style.stroke = remaining <= 3 ? 'var(--wrong)' : 'var(--gold)';
-    }
-
-    if (remaining <= 0) {
-      clearInterval(mapOnlineTimerHandle);
-      if (!mapOnlineGuessSubmitted) {
-        // Submit default off-map if time runs out
-        submitMapOnlineGuess(49.85, 15.47, true);
-      }
-      if (mapOnlineHost) {
-        // Host triggers reveal
-        await setMeta(codeToUse, { ...m, phase: 'map_reveal' });
-      }
-    }
-  }, 300);
+function applyMapOnlineQuestion(state){
+  showScreen("map-online-game-screen");setTimeout(()=>{initLeafletMapOnlineIfNeeded();mapOnlineInstance.invalidateSize();},100);
+  mapOnlineGuessSubmitted=(state.guesses||[]).some(g=>g.playerId===myId);
+  mapOnlineActiveLayers.forEach(layer=>mapOnlineInstance?.removeLayer(layer));mapOnlineActiveLayers=[];
+  el("map-online-result-banner").classList.remove("visible");
+  const prompt=state.mapPrompt||{};
+  el("map-online-cat-badge").textContent=(prompt.icon||"📍")+" "+(prompt.label||"SLEPÁ MAPA").toUpperCase();
+  el("map-online-target-name").textContent=prompt.name||"Najdi místo na mapě";el("map-online-round-val").textContent=state.round;
+  clearInterval(mapOnlineTimerHandle);const endsAt=Number(state.endsAt)||Date.now(),duration=Math.max(1,(endsAt-(Number(state.questionStartedAt)||Date.now()))/1000);
+  mapOnlineTimerHandle=setInterval(()=>{
+    if(mapOnlineCurrentState?.phase!=="playing"){clearInterval(mapOnlineTimerHandle);return;}
+    const remaining=Math.max(0,Math.ceil((endsAt-Date.now())/1000));el("map-online-timer-num").textContent=remaining;
+    const radius=18,circumference=2*Math.PI*radius,circle=el("map-online-timer-circle");
+    if(circle){circle.style.strokeDasharray=circumference;circle.style.strokeDashoffset=circumference*(1-remaining/duration);circle.style.stroke=remaining<=3?"var(--wrong)":"var(--gold)";}
+    if(remaining===0)clearInterval(mapOnlineTimerHandle);
+  },250);
 }
 
-async function submitMapOnlineGuess(lat, lng, timedOut = false) {
-  mapOnlineGuessSubmitted = true;
-  const codeToUse = mapOnlineCode || roomCode;
-  
-  me.lastAnsweredRound = round;
-  me.lastLat = lat;
-  me.lastLng = lng;
-  await setPlayer(codeToUse, myId, me);
-
-  const marker = L.circleMarker([lat, lng], {
-    radius: 7, color: '#0b0714', fillColor: timedOut ? '#ff3b5c' : '#2fd8ff', fillOpacity: 1, weight: 2
-  }).addTo(mapOnlineInstance);
-  mapOnlineActiveLayers.push(marker);
-
-  feedbackCorrect();
-
-  // Check if all players answered
-  const roomState = await window.ukazCloudflareAPI.room.state(codeToUse);
-  const players = (roomState.players || []).filter(p => p.connected !== false)
-    .map(p => ({ ...p, ...(p.classicData || {}) }));
-  if (mapOnlineHost && players.length > 0 && players.every(p => p.lastAnsweredRound === round)) {
-    clearInterval(mapOnlineTimerHandle);
-    await setMeta(codeToUse, { gameMode: 'map_online', phase: 'map_reveal', round, target: currentQuestionTarget || latestMetaTarget });
-  }
+async function submitMapOnlineGuess(lat,lng){
+  if(mapOnlineGuessSubmitted||mapOnlineCurrentState?.phase!=="playing")return;
+  mapOnlineGuessSubmitted=true;
+  try{
+    const response=await window.ukazCloudflareAPI.room.mapGuess(lat,lng);
+    const marker=L.circleMarker([lat,lng],{radius:7,color:"#0b0714",fillColor:"#2fd8ff",fillOpacity:1,weight:2}).addTo(mapOnlineInstance);mapOnlineActiveLayers.push(marker);feedbackCorrect();
+    if(response.result?.revealed)mapOnlineStateKey="";
+  }catch(error){mapOnlineGuessSubmitted=false;console.warn("Map guess:",error);alert("Tip se nepodařilo odeslat: "+(error.message||"chyba serveru"));}
 }
 
-let latestMetaTarget = null;
-function applyMapOnlineReveal(m) {
-  clearInterval(mapOnlineTimerHandle);
-  latestMetaTarget = m.target;
-  const targetLatLng = L.latLng(m.target.coords);
-
-  mapOnlineActiveLayers.forEach(l => mapOnlineInstance.removeLink ? null : mapOnlineInstance.removeLayer(l));
-  mapOnlineActiveLayers = [];
-
-  // Show target
-  const targetMarker = L.circleMarker(targetLatLng, {
-    radius: 9, color: '#0b0714', fillColor: '#00e5a0', fillOpacity: 1, weight: 2
-  }).addTo(mapOnlineInstance);
-  targetMarker.bindTooltip(`⭐ ${m.target.name}`, { permanent: true, direction: 'top', className: 'custom-map-badge' });
-  mapOnlineActiveLayers.push(targetMarker);
-
-  const results = latestPlayers.map(p => {
-    if (p.lastLat == null || p.lastLng == null || p.lastAnsweredRound !== round) {
-      return { ...p, distKm: 999, roundPts: 0 };
-    }
-    const userLatLng = L.latLng(p.lastLat, p.lastLng);
-    const distM = mapOnlineInstance.distance(userLatLng, targetLatLng);
-    const distKm = distM / 1000;
-    const roundedKm = Math.round(distKm);
-    const isBonus = distKm <= 5;
-    const basePts = Math.max(0, 100 - roundedKm);
-    const roundPts = basePts + (isBonus ? 100 : 0);
-
-    // Draw line and pin
-    const pMarker = L.circleMarker(userLatLng, {
-      radius: 7, color: '#0b0714', fillColor: p.id === myId ? '#ffc93c' : '#2fd8ff', fillOpacity: 1, weight: 2
-    }).addTo(mapOnlineInstance);
-    pMarker.bindTooltip(`${p.avatar} ${p.name}: ${distKm.toFixed(1)} km`, { direction: 'bottom', className: 'custom-map-badge' });
-    mapOnlineActiveLayers.push(pMarker);
-
-    const line = L.polyline([userLatLng, targetLatLng], { color: '#ffc93c', weight: 2, dashArray: '4,4', opacity: 0.8 }).addTo(mapOnlineInstance);
-    mapOnlineActiveLayers.push(line);
-
-    return { ...p, distKm, roundPts };
-  }).sort((a,b) => b.roundPts - a.roundPts);
-
-  // Update scores in Cloudflare for each player
-  results.forEach(async r => {
-    if (r.id === myId) {
-      me.score = (me.score || 0) + r.roundPts;
-      await setPlayer(mapOnlineCode || roomCode, myId, me);
-    }
-  });
-
-  el('map-online-result-title').textContent = `🎯 CÍL: ${m.target.name}`;
-  el('map-online-result-desc').innerHTML = `Vzdálenosti a body za toto kolo:`;
-  el('map-online-scores-list').innerHTML = results.map((p,i)=>`
-    <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel-2); padding:6px 10px; border-radius:8px; font-size:12px;">
-      <span><b>#${i+1}</b> ${p.avatar} ${escapeHtml(p.name)}</span>
-      <span style="font-family:'Space Mono',monospace;">${p.distKm===999 ? 'Nestihl' : p.distKm.toFixed(1)+' km'} · <b style="color:var(--gold);">+${p.roundPts} b.</b></span>
-    </div>
-  `).join('');
-
-  const hostControls = el('map-online-host-controls');
-  if (mapOnlineHost) {
-    hostControls.style.display = 'block';
-    const nextBtn = el('map-online-next-btn');
-    nextBtn.textContent = round >= 10 ? 'Zobrazit celkové výsledky →' : 'Další kolo →';
-    nextBtn.onclick = () => startMapOnlineNextRound();
-  } else {
-    hostControls.style.display = 'none';
-  }
-
-  el('map-online-result-banner').classList.add('visible');
+function applyMapOnlineReveal(state){
+  clearInterval(mapOnlineTimerHandle);showScreen("map-online-game-screen");setTimeout(()=>{initLeafletMapOnlineIfNeeded();mapOnlineInstance.invalidateSize();},100);
+  latestPlayers=state.players||latestPlayers;const target=state.mapTarget;if(!target?.coords)return;
+  mapOnlineActiveLayers.forEach(layer=>mapOnlineInstance?.removeLayer(layer));mapOnlineActiveLayers=[];
+  const targetLatLng=L.latLng(target.coords),targetMarker=L.circleMarker(targetLatLng,{radius:9,color:"#0b0714",fillColor:"#00e5a0",fillOpacity:1,weight:2}).addTo(mapOnlineInstance);
+  targetMarker.bindTooltip("⭐ "+target.name,{permanent:true,direction:"top",className:"custom-map-badge"});mapOnlineActiveLayers.push(targetMarker);
+  const guesses=state.guesses||[];
+  const results=latestPlayers.map(player=>{
+    const guess=guesses.find(item=>item.playerId===player.id);
+    if(!guess||!Number.isFinite(guess.lat)||!Number.isFinite(guess.lng))return{...player,distKm:999,roundPts:0};
+    const userLatLng=L.latLng(guess.lat,guess.lng),distKm=mapOnlineInstance.distance(userLatLng,targetLatLng)/1000;
+    const marker=L.circleMarker(userLatLng,{radius:7,color:"#0b0714",fillColor:player.id===myId?"#ffc93c":"#2fd8ff",fillOpacity:1,weight:2}).addTo(mapOnlineInstance);
+    marker.bindTooltip((player.avatar||"")+" "+player.name+": "+distKm.toFixed(1)+" km",{direction:"bottom",className:"custom-map-badge"});mapOnlineActiveLayers.push(marker);
+    mapOnlineActiveLayers.push(L.polyline([userLatLng,targetLatLng],{color:"#ffc93c",weight:2,dashArray:"4,4",opacity:0.8}).addTo(mapOnlineInstance));
+    return{...player,distKm,roundPts:Number(guess.points)||0};
+  }).sort((a,b)=>b.roundPts-a.roundPts);
+  const mine=latestPlayers.find(player=>player.id===myId);if(me&&mine)me.score=mine.score;
+  el("map-online-result-title").textContent="🎯 CÍL: "+target.name;el("map-online-result-desc").textContent="Vzdálenosti a body za toto kolo:";
+  el("map-online-scores-list").innerHTML=results.map((player,index)=>'<div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel-2);padding:6px 10px;border-radius:8px;font-size:12px;"><span><b>#'+(index+1)+'</b> '+(player.avatar||"")+' '+escapeHtml(player.name)+'</span><span style="font-family:Space Mono,monospace;">'+(player.distKm===999?"Nestihl":player.distKm.toFixed(1)+" km")+' · <b style="color:var(--gold);">+'+player.roundPts+' b.</b></span></div>').join("");
+  const controls=el("map-online-host-controls");
+  if(mapOnlineHost){controls.style.display="block";const next=el("map-online-next-btn");next.textContent=state.round>=10?"Zobrazit celkové výsledky →":"Další kolo →";next.onclick=startMapOnlineNextRound;}else controls.style.display="none";
+  el("map-online-result-banner").classList.add("visible");
 }
 
-function applyMapOnlineEnd(m) {
-  stopListeners();
-  showScreen('map-online-end-screen');
-  launchConfetti(90);
-  introFanfare();
-
-  const sorted = [...latestPlayers].sort((a,b)=>b.score-a.score);
-  const order = [1,0,2].filter(i=>sorted[i]);
-  const slotClass = {0:'gold',1:'silver',2:'bronze'};
-
-  el('map-online-podium').innerHTML = order.map(i=>{
-    const p = sorted[i];
-    return `<div class="podium-slot ${slotClass[i]}">
-      <div class="podium-avatar" style="background:none; box-shadow:none;">${avatarFigureHtml(p.avatar, i===0?'lg':'md', i===0?'dancing':'')}</div>
-      <div class="podium-pname">${escapeHtml(p.name)}</div>
-      <div class="podium-pscore">${p.score} b.</div>
-      <div class="podium-bar">${i===0?'🏆':(i===1?'🥈':'🥉')}</div>
-    </div>`;
-  }).join('');
-
-  el('map-online-full-board').innerHTML = sorted.map((p,i)=>`
-    <div class="board-row"><span class="board-rank">${i+1}</span><span class="board-name">${p.avatar||''} ${escapeHtml(p.name)}</span><span class="board-score">${p.score} b.</span></div>
-  `).join('');
-
-  el('map-online-home-btn').onclick = goHome;
+function applyMapOnlineEnd(state){
+  clearInterval(mapOnlineTimerHandle);if(mapOnlineWatchStop){mapOnlineWatchStop();mapOnlineWatchStop=null;}
+  showScreen("map-online-end-screen");launchConfetti(90);introFanfare();
+  const sorted=[...(state.players||latestPlayers)].sort((a,b)=>b.score-a.score),order=[1,0,2].filter(i=>sorted[i]),slotClass={0:"gold",1:"silver",2:"bronze"};
+  el("map-online-podium").innerHTML=order.map(i=>{const p=sorted[i];return'<div class="podium-slot '+slotClass[i]+'"><div class="podium-avatar" style="background:none;box-shadow:none;">'+avatarFigureHtml(p.avatar,i===0?"lg":"md",i===0?"dancing":"")+'</div><div class="podium-pname">'+escapeHtml(p.name)+'</div><div class="podium-pscore">'+p.score+' b.</div><div class="podium-bar">'+(i===0?"🏆":(i===1?"🥈":"🥉"))+'</div></div>';}).join("");
+  el("map-online-full-board").innerHTML=sorted.map((p,i)=>'<div class="board-row"><span class="board-rank">'+(i+1)+'</span><span class="board-name">'+(p.avatar||"")+' '+escapeHtml(p.name)+'</span><span class="board-score">'+p.score+' b.</span></div>').join("");
+  el("map-online-home-btn").onclick=goHome;
 }
-
 
 
 /* ---------------- PRIORITA A: HLASOVÁNÍ, MINIVÝZVY A PYRAMIDA ---------------- */
