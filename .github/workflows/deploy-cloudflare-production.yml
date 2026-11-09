@@ -49,7 +49,7 @@ jobs:
       - name: Test legacy Cloudflare API client
         run: node --test tests/cloudflare-api.test.mjs
       - name: Run authoritative game tests
-        run: node --test tests/worker.test.mjs
+        run: node --test tests/worker.test.mjs tests/five-player-simulation.test.mjs
       - name: Run additional security regression tests
         run: node --test worker/tests/*.test.mjs
       - name: Run D1 completion persistence tests
