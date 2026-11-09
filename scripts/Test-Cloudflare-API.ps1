@@ -48,6 +48,14 @@ try {
   Assert-Condition ([int]$health.questionCount -gt 0) 'Worker reports no server-side questions.'
   Write-Host "[PASS] Health: online, API $($health.apiVersion), $($health.questionCount) server questions." -ForegroundColor Green
 
+  $readyResponse = Invoke-ReadOnlyRequest ($ApiUrl + '/api/health/ready')
+  Assert-Condition ($readyResponse.StatusCode -eq 200) "Readiness endpoint returned HTTP $($readyResponse.StatusCode); D1 schema or Durable Objects may be unavailable."
+  $ready = $readyResponse.Content | ConvertFrom-Json
+  Assert-Condition ($ready.ok -eq $true -and $ready.status -eq 'ready') 'Worker dependencies are not ready.'
+  Assert-Condition ($ready.checks.d1.status -eq 'ok') 'D1 readiness check failed.'
+  Assert-Condition ($ready.checks.durableObjects.status -eq 'ok') 'Durable Objects readiness check failed.'
+  Write-Host '[PASS] D1 schema and Durable Objects are ready.' -ForegroundColor Green
+
   $versionResponse = Invoke-ReadOnlyRequest ($ApiUrl + '/api/version')
   Assert-Condition ($versionResponse.StatusCode -eq 200) "Version endpoint returned HTTP $($versionResponse.StatusCode)."
   $version = $versionResponse.Content | ConvertFrom-Json
