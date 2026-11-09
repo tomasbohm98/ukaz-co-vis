@@ -1,0 +1,66 @@
+/* Responsive viewport and desktop/TV layout for Ukaž co víš.
+   Append after the existing application styles in the main HTML. */
+
+:root{
+  --screen-gutter-x: clamp(14px, 2.8vw, 56px);
+  --screen-gutter-y: clamp(14px, 2.2vh, 34px);
+}
+html,body{width:100%;min-width:320px;min-height:100%;min-height:100dvh}
+#app{width:100%;max-width:none;min-width:320px;min-height:100vh;min-height:100dvh;height:100vh;height:100dvh;margin:0}
+.screen{
+  min-width:0;
+  padding:var(--screen-gutter-y) var(--screen-gutter-x);
+  padding-bottom:max(var(--screen-gutter-y),env(safe-area-inset-bottom));
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+}
+.screen>*{min-width:0}
+img,canvas,svg,video{max-width:100%}
+button,input,select,textarea{max-width:100%}
+
+@media(min-width:900px){
+  .screen{padding-left:clamp(32px,4vw,76px);padding-right:clamp(32px,4vw,76px)}
+  #home-screen{gap:clamp(12px,1.5vh,22px)}
+  #home-screen .app-logo-img.logo-hero{width:clamp(220px,22vh,360px);max-width:42vw}
+  #home-screen .brand-sub{max-width:min(60vw,680px);font-size:clamp(15px,1.15vw,20px)}
+  #home-screen .home-highlights{width:min(72vw,720px);max-width:720px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #home-screen .home-actions{width:min(52vw,440px);max-width:440px}
+  .lobby-screen .player-list{max-width:min(88vw,1100px)}
+  .lobby-screen .topic-picker-wrap,.lobby-screen .custom-q-wrap,.lobby-screen .custom-q-section{max-width:min(88vw,1000px)}
+  .lobby-screen .topic-grid{gap:10px}
+  .lobby-screen .topic-chip{font-size:clamp(12px,.9vw,16px);padding:10px 16px}
+  .player-q-card{width:min(100%,1180px);margin-left:auto;margin-right:auto;padding:clamp(18px,2vw,30px)}
+  .player-q-text{font-size:clamp(20px,2vw,34px)}
+  .shape-grid{width:min(100%,1180px);margin-left:auto;margin-right:auto;gap:clamp(12px,1.4vw,22px)}
+  .shape-btn{min-height:clamp(110px,18vh,220px)}
+  .shape-btn .shape{font-size:clamp(28px,2.6vw,42px)}
+  .shape-btn .atext{font-size:clamp(15px,1.15vw,20px)}
+  .draw-screen .draw-panel{max-width:min(88vw,1100px)}
+  .draw-screen #draw-canvas{height:min(58vh,620px)}
+  #ana-game-screen .draw-panel{max-width:min(88vw,1000px)}
+  .result-panel{width:min(100%,1100px);margin-left:auto;margin-right:auto}
+  .full-board{max-width:min(88vw,760px)}
+}
+@media(min-width:521px) and (max-width:899px){
+  .screen{padding:clamp(16px,2.5vw,26px)}
+  .player-list,.topic-picker-wrap,.custom-q-wrap,.custom-q-section,.full-board{max-width:min(100%,620px)}
+  .draw-screen .draw-panel{max-width:min(100%,760px)}
+}
+@media(max-height:700px) and (min-width:700px){
+  .screen{padding-top:12px;padding-bottom:12px}
+  #home-screen{gap:6px}
+  #home-screen .app-logo-img.logo-hero{width:clamp(150px,19vh,230px)}
+  #home-screen .home-highlights{margin:4px 0}
+  #home-screen .home-actions{gap:10px}
+  .lobby-screen{padding-top:18px}
+  .draw-screen{gap:8px}
+  #draw-canvas{height:min(42vh,340px);min-height:160px}
+}
+@media(max-width:520px){
+  #app{width:100%}
+  .screen{padding-left:14px;padding-right:14px}
+  #home-screen .home-actions{max-width:360px}
+  .player-q-card{width:100%}
+  .shape-grid{min-height:min(44vh,420px)}
+  .draw-screen{padding-left:10px;padding-right:10px}
+}

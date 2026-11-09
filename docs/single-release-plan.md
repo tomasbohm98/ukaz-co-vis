@@ -6,7 +6,7 @@ Výsledkem bude jedna aplikace a jedna nasazovací jednotka. Hráč nebude přep
 
 ### Co bude součástí jednoho vydání
 
-1. **Nová aplikace:** postavit nové jednotné rozhraní pro mobil, PC a TV. Z původní hry převzít a znovu implementovat všechny požadované funkce a pravidla; nepřebírat starou aplikaci jako základ.
+1. **Jedno UI:** zachovat původní vizuál, menu, lobby, avatary, QR/sdílení, obrazovky hráče, moderátora a TV.
 2. **Jeden backend:** Cloudflare Worker jako API a Durable Object jako autorita jedné herní místnosti.
 3. **Všechny režimy:** hlavní kvíz, Bomba, Slepá mapa, Kreslení a Přesmyčky.
 4. **Úplná pravidla:** kategorie a tajná kategorie, vlastní otázky, risk, schopnosti, sabotáž, finále/duel, rematch, moderace, výsledky.
@@ -15,7 +15,7 @@ Výsledkem bude jedna aplikace a jedna nasazovací jednotka. Hráč nebude přep
 
 ## Architektura cílového balíku
 
-- `frontend/`: nové jednotné UI a Cloudflare API adaptér; žádné přímé Firebase mutace ani závislost na starém frontendu.
+- `frontend/`: obnovené původní UI a Cloudflare API adaptér; žádné přímé Firebase mutace.
 - `worker/`: autentizace, room lifecycle, pravidla, skórování, časovače, bezpečná projekce stavu.
 - Durable Objects: autoritativní živý stav místností a serializace souběžných akcí.
 - D1: trvalé profily, dokončené zápasy, statistiky, vlastní otázky a žebříčky.
@@ -30,7 +30,7 @@ Vývoj a testování musí probíhat po modulech, protože jinak nelze bezpečn�
 
 ## Povinné podmínky před přepnutím
 
-- Původní zdroj byl analyzován a slouží pouze jako specifikace funkcí; nová aplikace na něm není runtime závislá.
+- Původní HTML je verzovaně zálohované a lze jej obnovit.
 - Všechny původní obrazovky a herní funkce mají Cloudflare ekvivalent.
 - Frontend neobsahuje autoritativní skóre, tajné odpovědi ani cíle.
 - TV token je read-only; role, fáze, čas, cíle a skóre kontroluje server.
@@ -42,5 +42,5 @@ Vývoj a testování musí probíhat po modulech, protože jinak nelze bezpečn�
 
 - Vývoj probíhá na `backend/repair-v1`; PR #1 zůstává draft.
 - Žádné produkční přepnutí, deploy ani nevratná databázová migrace bez výslovného schválení.
-- Nová platforma se připravuje jako cílová aplikace. Produkční doména se přepne na novou verzi až po dokončení akceptačních testů; starý frontend se nebude používat jako součást nového produktu.
+- Do splnění akceptačních podmínek se současná produkční hra nemění.
 - Procento migrace se počítá podle skutečně hotových a ověřených funkcí včetně UI, ne podle počtu vytvořených endpointů.

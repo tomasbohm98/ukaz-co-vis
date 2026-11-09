@@ -1,0 +1,46 @@
+name: Cloudflare migration checks
+
+on:
+  push:
+    branches:
+      - migration/**
+  pull_request:
+    branches:
+      - feature/**
+      - migration/**
+
+jobs:
+  migration-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker and persistence module syntax
+        run: |
+          node --check worker/worker.js
+          node --check worker/results.js
+          node --check worker/stats.js
+          node --check worker/profile.js
+          node --check worker/identity.js
+      - name: Validate Wrangler D1 configuration
+        run: node --test tests/wrangler-config.test.mjs
+      - name: Check primary and legacy frontend migration
+        run: node tests/check-frontend.mjs
+      - name: Test legacy Cloudflare API client
+        run: node --test tests/cloudflare-api.test.mjs
+      - name: Run authoritative game tests
+        run: node --test tests/worker.test.mjs tests/five-player-simulation.test.mjs
+      - name: Run additional security regression tests
+        run: node --test worker/tests/*.test.mjs
+      - name: Run D1 completion persistence tests
+        run: node --test tests/results.test.mjs
+      - name: Run persistent identity tests
+        run: node --test tests/identity.test.mjs
+      - name: Run player statistics and leaderboard tests
+        run: node --test tests/stats.test.mjs
+      - name: Run Firebase to D1 import tests
+        run: node --test tests/firebase-d1-import.test.mjs
+      - name: Execute D1 import SQL against SQLite schema
+        run: node --experimental-sqlite --test tests/firebase-d1-import-sql.test.mjs

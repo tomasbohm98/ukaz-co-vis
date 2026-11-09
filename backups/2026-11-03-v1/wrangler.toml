@@ -1,0 +1,13 @@
+name = "ukaz-co-vis-game"
+main = "worker.js"
+compatibility_date = "2026-10-31"
+
+[[durable_objects.bindings]]
+name = "GAME_ROOMS"
+class_name = "GameRoom"
+
+# Candidate first registration only. Verify live namespace/migration history
+# before deploying; do not apply blindly to the production Worker.
+[[migrations]]
+tag = "v1"
+new_classes = ["GameRoom"]

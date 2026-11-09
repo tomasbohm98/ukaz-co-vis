@@ -12,7 +12,7 @@ PR: #1 (draft; neslučovat bez výslovného souhlasu)
 
 </progress>
 
-Toto je orientační vážený odhad dokončení celého produktu, nikoli procento napsaného kódu ani počet testů. Započítává přenos funkcí a pravidel do nové aplikace, nové jednotné UI, serverovou implementaci a ověření na více klientech. Stará aplikace se nepřenáší jako produkt; původní zdroj slouží pouze k inventáři funkcí.
+Toto je orientační vážený odhad dokončení celého produktu, nikoli procento napsaného kódu ani počet testů. Započítává zachování původních funkcí, jejich serverovou implementaci, původní uživatelské rozhraní a ověření na více klientech. Funkce se považuje za hotovou až po přenesení pravidel i UI a po testu chování.
 
 ## Stav podle oblastí
 
@@ -29,7 +29,7 @@ Toto je orientační vážený odhad dokončení celého produktu, nikoli procen
 | Tajná kategorie, duel, finále a rematch | 0 % | Zatím neimplementováno |
 | Vlastní otázky a správa obsahu | 0 % | Editor, import/export a bezpečné ukládání nejsou migrovány |
 | Statistiky, rivality, achievementy a žebříčky | 0 % | D1 schéma/API a trvalé ukládání nejsou implementovány |
-| Nové kompletní UI, PWA, avatary, QR, zvuky a haptika | 0 % | Současný frontend je testovací UI, nikoli port původní hry |
+| Původní kompletní UI, PWA, avatary, QR, zvuky a haptika | 0 % | Současný frontend je testovací UI, nikoli port původní hry |
 | Integrační a víceklientské testy / release | 15 % | CI a unit testy běží; reálné browser/multi-device a produkční ověření chybí |
 
 ## Co je ověřeno v CI
@@ -48,7 +48,7 @@ Poslední ověřený běh po doplnění frontendových ovládacích prvků: [Git
 1. **Hlavní kvíz – kompletní pravidla:** tajná kategorie, druhá šance, štít, sabotáž, reakce, finálové násobitele, duel, rematch, moderátor.
 2. **Obsah a profily:** vlastní otázky, import/export, D1 statistiky, rivality, achievementy a žebříčky.
 3. **Plná migrace režimů:** slepá mapa s Leaflet, kreslení a přesmyčky se všemi původními obrazovkami a pravidly.
-4. **Nové jednotné UI:** vybudovat finální rozhraní od základu podle inventáře funkcí; napojit výhradně Cloudflare API.
+4. **Původní frontend:** zachovat design a obrazovky, nahradit Firebase datovou vrstvu Cloudflare API.
 5. **Ověření:** browser E2E, více hráčů, TV, reconnect, timeouty, souběžné příkazy, bezpečnostní testy.
 6. **Vydání:** ověřit Cloudflare konfiguraci, připravit rollback a nasadit pouze po výslovném schválení.
 
@@ -61,3 +61,13 @@ Celkových 22 % je zaokrouhlený vážený odhad podle dokončených částí pr
 - Původní HTML a zálohy se nemažou ani nepřepisují.
 - Práce zůstává na `backend/repair-v1`; PR #1 je draft.
 - Produkční deploy, databázové migrace a změny Netlify se neprovádějí bez výslovného souhlasu.
+
+
+## Aktualizace 2026-11-06 — odstranění Firebase z původního klienta
+
+- Z původního `frontend/legacy/index.html` byla odstraněna Firebase konfigurace včetně API klíče, Firebase URL, inicializace SDK a všech textových/identifikačních výskytů Firebase.
+- Původní UI nyní inicializuje databázového klienta přes `window.ukazCloudflareDatabase` a `cloudflareReady`.
+- Kompatibilitní klient byl přejmenován na `frontend/legacy/cloudflare-db-client.js`; komunikuje s Cloudflare databázovým Workerem a zachovává původní `db.ref` kontrakt, aby šlo zachovat existující obrazovky během postupného převodu na doménové API.
+- Staging skript nyní nasazuje tuto pracovní větev a nahrazuje nový placeholder `__CLOUDFLARE_DB_URL__`.
+
+**Co tato změna NEZNAMENÁ:** Firebase už není inicializován v původním klientovi, ale starý databázový datový model a část herní logiky v prohlížeči zatím zůstávají. Cloudflare kompatibilitní DB je migrační mezivrstva, nikoli konečný autoritativní backend. Následuje převod všech zápisů a herních operací na Worker/ Durable Objects, profilových dat na D1 a odstranění obecných `db.ref` operací. Žádné testy ani nasazení nebyly v rámci této změny spuštěny.

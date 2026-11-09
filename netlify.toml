@@ -1,0 +1,3 @@
+[build]
+  command = "node scripts/inject-cloudflare-api-url.mjs"
+  publish = "frontend/legacy"

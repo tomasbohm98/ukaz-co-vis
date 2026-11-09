@@ -1,0 +1,35 @@
+name: Validate backend candidate
+
+on:
+  push:
+    branches:
+      - backend/repair-v1
+      - recovery/**
+  pull_request:
+    branches:
+      - main
+      - backend/**
+      - recovery/**
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker syntax
+        run: node --check worker/worker.js
+      - name: Run focused Worker tests
+        run: node --test tests/worker.test.mjs
+      - name: Run persistent identity tests
+        run: node --test tests/identity.test.mjs
+      - name: Install legacy frontend dependencies
+        run: npm install --prefix frontend/legacy --no-audit --no-fund
+      - name: Check frontend module syntax and local assets
+        run: node tests/check-frontend.mjs
+      - name: Check archived snapshot syntax
+        run: node --check recovery/worker-audited-snapshot-2026-11-02.js
+      - name: Validate staging Worker bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config worker/wrangler.staging.toml
