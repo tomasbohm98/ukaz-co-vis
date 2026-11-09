@@ -574,3 +574,94 @@ test("Blind Map ignores client-supplied scores and rejects late guesses", async 
   const late=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
   assert.equal(late.error,"TIME_EXPIRED");
 });
+
+
+test("readiness endpoint verifies the live D1 schema and Durable Object binding", async () => {
+  const worker = (await import("../worker/worker.js")).default;
+  const requiredTables = [
+    "players", "player_stats", "player_category_stats", "games", "game_players",
+    "game_round_results", "rivalries", "custom_questions", "achievements",
+    "player_achievements", "question_usage", "migration_imports", "game_completion_events"
+  ];
+  const requiredColumns = [
+    "player_id", "games_played", "games_won", "total_points", "best_score",
+    "current_streak", "best_streak", "total_correct", "total_sabotages_used",
+    "total_rounds", "map_games_played", "map_best_points", "map_best_hits",
+    "map_total_hits", "map_total_points", "updated_at"
+  ];
+  const db = {
+    prepare(sql) {
+      return {
+        async first() { return { ok: 1 }; },
+        async all() {
+          if (sql.includes("sqlite_master")) return { results: requiredTables.map(name => ({ name })) };
+          if (sql.includes("PRAGMA table_info")) return { results: requiredColumns.map(name => ({ name })) };
+          return { results: [] };
+        }
+      };
+    }
+  };
+  const objects = new Map();
+  const env = {
+    DB: db,
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get(id) {
+        if (!objects.has(id)) {
+          const storage = new Map();
+          const ctx = {
+            storage: {
+              get: async key => storage.get(key),
+              put: async (key, value) => storage.set(key, structuredClone(value)),
+              setAlarm: async () => {},
+              deleteAll: async () => storage.clear()
+            },
+            blockConcurrencyWhile: callback => callback()
+          };
+          objects.set(id, new GameRoom(ctx, {}));
+        }
+        const room = objects.get(id);
+        return { fetch: (url, init = {}) => room.fetch(new Request(url, init)) };
+      }
+    }
+  };
+
+  const response = await worker.fetch(new Request("https://game.test/api/health/ready"), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.status, "ready");
+  assert.equal(body.checks.d1.status, "ok");
+  assert.equal(body.checks.durableObjects.status, "ok");
+});
+
+test("readiness endpoint fails closed when the D1 schema is incomplete", async () => {
+  const worker = (await import("../worker/worker.js")).default;
+  const env = {
+    DB: {
+      prepare(sql) {
+        return {
+          async first() { return { ok: 1 }; },
+          async all() {
+            if (sql.includes("sqlite_master")) return { results: [{ name: "players" }] };
+            if (sql.includes("PRAGMA table_info")) return { results: [{ name: "player_id" }] };
+            return { results: [] };
+          }
+        };
+      }
+    },
+    GAME_ROOMS: {
+      idFromName(name) { return name; },
+      get() {
+        return { fetch: async () => new Response(JSON.stringify({ ok: true, service: "game-room" }), { status: 200 }) };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://game.test/api/health/ready"), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.ok, false);
+  assert.equal(body.status, "not_ready");
+  assert.equal(body.checks.d1.error, "D1_SCHEMA_INCOMPLETE");
+  assert.equal(body.checks.durableObjects.status, "ok");
+});
