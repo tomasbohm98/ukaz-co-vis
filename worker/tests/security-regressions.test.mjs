@@ -563,6 +563,7 @@ test("freeze challenge must be completed on the server before answering", async 
   assert.equal(blocked.error, "FREEZE_NOT_BROKEN");
   for (let i = 0; i < 14; i++) {
     await room.act(state, { id: player.id, role: "player" }, { type: "freeze-tap" });
+    if (i < 13) await new Promise(resolve => setTimeout(resolve, 85));
   }
   assert.equal(player.freezeSolvedRound, 1);
   const accepted = await room.act(state, { id: player.id, role: "player" }, {
@@ -699,9 +700,9 @@ test("final duel locks out spectators and applies server-side final multipliers"
   await room.act(state, { id: leader.id, role: "host" }, { type: "next" });
   assert.equal(state.round, 10);
   assert.deepEqual(state.duelPlayerIds.sort(), ["finalist", "leader"]);
-  assert.equal(state.finalMultipliers[spectator.id], 3);
+  assert.equal(state.finalMultipliers[spectator.id], undefined);
   assert.equal(state.finalMultipliers[finalist.id], 2);
-  assert.equal(state.finalMultipliers[leader.id], 1);
+  assert.equal(state.finalMultipliers[leader.id], 3);
   const denied = await room.act(state, { id: spectator.id, role: "player" }, {
     type: "answer", answerIndex: state.question.correct,
   });
@@ -717,7 +718,7 @@ test("final duel locks out spectators and applies server-side final multipliers"
   assert.equal(second.result.waiting, false);
   const leaderResult = state.lastResult.results.find(x => x.playerId === leader.id);
   const finalistResult = state.lastResult.results.find(x => x.playerId === finalist.id);
-  assert.ok(finalistResult.gained > leaderResult.gained);
+  assert.ok(leaderResult.gained > finalistResult.gained);
   assert.equal(state.roundHistory.length, 2);
   assert.equal(spectator.roundsPlayed, undefined);
 });
