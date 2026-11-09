@@ -1,0 +1,81 @@
+name: Deploy Cloudflare production Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Type DEPLOY to authorize a production deployment"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: ${{ inputs.confirm_production == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: migration/server-authoritative-engine-2026-11-07
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker and persistence module syntax
+        run: |
+          node --check worker/worker.js
+          node --check worker/results.js
+          node --check worker/stats.js
+          node --check worker/profile.js
+          node --check worker/identity.js
+      - name: Validate Wrangler D1 configuration
+        run: node --test tests/wrangler-config.test.mjs
+      - name: Check primary and legacy frontend migration
+        run: node tests/check-frontend.mjs
+      - name: Test legacy Cloudflare API client
+        run: node --test tests/cloudflare-api.test.mjs
+      - name: Run authoritative game tests
+        run: node --test tests/worker.test.mjs
+      - name: Run additional security regression tests
+        run: node --test worker/tests/*.test.mjs
+      - name: Run D1 completion persistence tests
+        run: node --test tests/results.test.mjs
+      - name: Run persistent identity tests
+        run: node --test tests/identity.test.mjs
+      - name: Run player statistics and leaderboard tests
+        run: node --test tests/stats.test.mjs
+      - name: Run Firebase to D1 import tests
+        run: node --test tests/firebase-d1-import.test.mjs
+      - name: Execute D1 import SQL tests
+        run: node --experimental-sqlite --test tests/firebase-d1-import-sql.test.mjs
+      - name: Validate production Worker bundle
+        run: npx --yes wrangler@4.156.0 deploy --dry-run --config worker/wrangler.toml
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: migration/server-authoritative-engine-2026-11-07
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply production D1 migrations
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.156.0 d1 migrations apply ukaz-co-vis --remote --config wrangler.toml
+      - name: Deploy production Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.156.0 deploy --config wrangler.toml
