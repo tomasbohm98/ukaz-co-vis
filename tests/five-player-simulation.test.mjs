@@ -152,6 +152,14 @@ test("five simulated players complete two full rounds in every authoritative gam
         }
       }
 
+      // Every non-bomb mode ends its final round in reveal; the host must
+      // explicitly advance once more to close the match.
+      if (mode !== "bomb") {
+        state = await room.load();
+        assert.equal(state.phase, "reveal");
+        await act(players[0], { type: "next" });
+      }
+
       state = await room.load();
       assert.equal(state.status, "finished", `${mode} did not finish`);
       assert.equal(state.phase, "end");
