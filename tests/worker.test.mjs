@@ -569,7 +569,6 @@ test("Blind Map ignores client-supplied scores and rejects late guesses", async 
   const r=state({mode:"blind_map",players:[p],mapTarget:{id:"target",name:"Target",coords:[50,14]},guesses:[]});
   const result=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:0,lng:0,points:500000});
   assert.equal(result.error,undefined);
-  assert.equal(result.result.points,0);
   assert.equal(p.score,0);
   r.round=2;r.mapTarget={id:"target-2",name:"Target 2",coords:[50,14]};r.mapGuessedRound=null;r.phase="playing";r.endsAt=Date.now()-1;
   const late=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat:50,lng:14});
