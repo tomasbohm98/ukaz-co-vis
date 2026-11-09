@@ -22,7 +22,8 @@ function mapStats(row, categories, rivalries) {
   for (const item of categories || []) categoryCounts[item.category] = item.played;
   const rivalryMap = {};
   for (const item of rivalries || []) {
-    rivalryMap[item.displayName] = {
+    rivalryMap[item.playerId || item.displayName] = {
+      playerId: item.playerId || null,
       displayName: item.displayName,
       games: item.games,
       wins: item.wins,
@@ -74,7 +75,8 @@ export async function handleStatsRequest(req, env) {
     const [categories, rivals] = await Promise.all([
       env.DB.prepare(`SELECT category, played FROM player_category_stats
         WHERE player_id = ?1 ORDER BY played DESC`).bind(player.playerId).all(),
-      env.DB.prepare(`SELECT CASE WHEN r.player_low_id = ?1 THEN hi.display_name ELSE lo.display_name END AS displayName,
+      env.DB.prepare(`SELECT CASE WHEN r.player_low_id = ?1 THEN r.player_high_id ELSE r.player_low_id END AS playerId,
+        CASE WHEN r.player_low_id = ?1 THEN hi.display_name ELSE lo.display_name END AS displayName,
         r.games_together AS games,
         CASE WHEN r.player_low_id = ?1 THEN r.low_wins ELSE r.high_wins END AS wins,
         CASE WHEN r.player_low_id = ?1 THEN r.high_wins ELSE r.low_wins END AS losses,
