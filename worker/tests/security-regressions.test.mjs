@@ -912,7 +912,7 @@ test("profile endpoints are rate-limited before querying identity or D1", async 
     GAME_ROOMS: {
       idFromName(name) { return name; },
       get(id) {
-        assert.equal(id, "rate:account:192.0.2.10");
+        assert.equal(id, "rate:profile:192.0.2.10");
         return { fetch: async () => new Response(JSON.stringify({ ok: false, error: "RATE_LIMITED" }), { status: 429 }) };
       }
     }
@@ -948,4 +948,25 @@ test("drawing storage is bounded by stroke count and total point count", async (
   assert.equal(result.error, undefined);
   assert.ok(state.strokes.length <= 120);
   assert.ok(state.strokes.reduce((sum, stroke) => sum + stroke.points.length, 0) <= 6000);
+});
+
+
+test("left and kicked players do not consume active room capacity", async () => {
+  const room = makeRoom();
+  const players = Array.from({ length: 19 }, (_, index) => ({
+    id: "active-" + index, name: "Active", connected: true, joinedAt: Date.now(), lastSeenAt: Date.now()
+  }));
+  players.push({ id: "left", name: "Left", connected: false, leftAt: Date.now(), joinedAt: Date.now() });
+  room.testValues.set("room", {
+    code: "ABC234", status: "waiting", phase: "lobby", players,
+    expiresAt: Date.now() + 60_000, hostPlayerId: "active-0"
+  });
+  const response = await room.fetch(new Request("https://room/join", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.11" },
+    body: JSON.stringify({ name: "Replacement", playerId: "replacement" })
+  }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).ok, true);
+  assert.equal(room.testValues.get("room").players.length, 21);
 });
