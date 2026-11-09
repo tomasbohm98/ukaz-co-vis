@@ -93,6 +93,23 @@ export async function handleStatsRequest(req, env) {
 
   if (url.pathname === "/api/stats/leaderboard") {
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit")) || 20));
+    const mode = url.searchParams.get("mode") || "quiz";
+    if (mode === "map") {
+      const result = await env.DB.prepare(`
+        SELECT p.id, p.display_name AS name,
+          COALESCE(s.map_games_played,0) AS gamesPlayed,
+          COALESCE(s.map_best_points,0) AS bestScore,
+          COALESCE(s.map_best_hits,0) AS bestHits,
+          COALESCE(s.map_total_points,0) AS totalScore,
+          COALESCE(s.map_total_hits,0) AS totalHits
+        FROM players p LEFT JOIN player_stats s ON s.player_id = p.id
+        WHERE COALESCE(s.map_games_played,0) > 0
+        ORDER BY bestScore DESC, bestHits DESC, totalScore DESC,
+          name COLLATE NOCASE ASC LIMIT ?1
+      `).bind(limit).all();
+      return json({ ok: true, mode: "map", players: result.results || [] });
+    }
+    if (mode !== "quiz") return json({ ok: false, error: "INVALID_LEADERBOARD_MODE" }, 400);
     const result = await env.DB.prepare(`
       SELECT p.id, p.display_name AS name, COALESCE(s.games_played,0) AS gamesPlayed,
         COALESCE(s.games_won,0) AS wins, COALESCE(s.best_score,0) AS bestScore,
@@ -100,7 +117,7 @@ export async function handleStatsRequest(req, env) {
       FROM players p LEFT JOIN player_stats s ON s.player_id = p.id
       ORDER BY totalScore DESC, bestScore DESC, name COLLATE NOCASE ASC LIMIT ?1
     `).bind(limit).all();
-    return json({ ok: true, players: result.results || [] });
+    return json({ ok: true, mode: "quiz", players: result.results || [] });
   }
 
   return json({ ok: false, error: "NOT_FOUND" }, 404);

@@ -1914,8 +1914,14 @@ async function loadHallOfFame(){
         return `<div class="hof-row"><div class="hof-top"><span class="board-rank">${i+1}</span><span class="hof-name">${escapeHtml(p.name||'?')}</span><span class="hof-score">${p.bestScore||0} b.</span></div><div class="hof-sub">${games} ${games===1?'hra':(games<5?'hry':'her')} · Ø ${avg} b.</div></div>`;
       }).join('');
     } else {
+      const response = await window.ukazCloudflareAPI.mapLeaderboard(15);
+      const list = (response.players||[]).filter(p => (p.gamesPlayed||0)>0);
       loading.style.display = 'none';
-      board.innerHTML = `<div class="waiting-pulse" style="justify-content:center;">Žebříček Slepé mapy bude dostupný po migraci mapových statistik.</div>`;
+      if(!list.length){ board.innerHTML = `<div class="waiting-pulse" style="justify-content:center;">Zatím nikdo nedokončil Slepou mapu.</div>`; return; }
+      board.innerHTML = list.map((p,i)=>{
+        const games=p.gamesPlayed||0, hits=p.bestHits||0;
+        return `<div class="hof-row"><div class="hof-top"><span class="board-rank">${i+1}</span><span class="hof-name">${escapeHtml(p.name||'?')}</span><span class="hof-score">${p.bestScore||0} b.</span></div><div class="hof-sub">${games} ${games===1?'hra':(games<5?'hry':'her')} · ${hits}/10 bodovaných zásahů · celkem ${p.totalScore||0} b.</div></div>`;
+      }).join('');
     }
   }catch(e){
     loading.style.display = 'none';

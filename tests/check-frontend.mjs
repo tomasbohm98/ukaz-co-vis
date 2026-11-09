@@ -57,6 +57,9 @@ if (!legacyHtml.includes('src="./cloudflare-api.js"')) {
 if (legacyHtml.includes("const QUESTIONS_BY_CAT = {") || legacyHtml.includes("Které pohoří je nejdelším souvislým horským pásmem na souši?")) {
   throw new Error("Legacy frontend still contains the server-side quiz question bank or answer-key source");
 }
+if (!apiClient.includes("async mapLeaderboard(limit=20)") || legacyHtml.includes("Žebříček Slepé mapy bude dostupný po migraci")) {
+  throw new Error("Blind Map Hall of Fame must use the D1 leaderboard API");
+}
 if (legacyHtml.includes("const MAP_PLACES_DB = {") || legacyHtml.includes("function onLeafletMapClick")) {
   throw new Error("Blind Map targets or scoring must not be implemented in the browser");
 }
