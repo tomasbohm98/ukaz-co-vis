@@ -766,7 +766,7 @@ test("drawing correct guess records both guesser and drawer points in the game l
   assert.equal(guesser.score, 100);
   assert.equal(guesser.correctCount, 1);
   assert.equal(drawer.score, 50);
-  assert.equal(drawer.correctCount, undefined);
+  assert.equal(drawer.correctCount, 0);
   assert.equal(r.winnerName, guesser.name);
   assert.equal(r.roundHistory.length, 2);
   assert.deepEqual(r.roundHistory.map(x => [x.playerId, x.pointsDelta, x.correct]), [
