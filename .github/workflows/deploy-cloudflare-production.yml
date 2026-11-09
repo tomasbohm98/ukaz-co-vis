@@ -3,7 +3,7 @@ name: Deploy Cloudflare production Worker
 on:
   push:
     branches:
-      - migration/server-authoritative-engine-2026-11-07
+      - main
   workflow_dispatch:
     inputs:
       confirm_production:
@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: migration/server-authoritative-engine-2026-11-07
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: migration/server-authoritative-engine-2026-11-07
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
