@@ -5,9 +5,9 @@ compatibility_date = "2026-10-31"
 [[d1_databases]]
 binding = "DB"
 database_name = "ukaz-co-vis"
-database_id = "CREATE_D1_DATABASE_FIRST"
+database_id = "d1300a9f-b5e1-4250-b7cf-d05364cdf530"
 migrations_dir = "migrations"
-# Replace database_id with the real ID returned by `npx wrangler d1 create ukaz-co-vis` before deployment.
+# Production D1 database provisioned in Cloudflare on 2026-11-09.
 
 [[durable_objects.bindings]]
 name = "GAME_ROOMS"
