@@ -26,7 +26,7 @@ The active application has no Firebase SDK, Firebase configuration, Firebase-com
 
 One offline conversion utility remains intentionally: `scripts/firebase-d1-import.mjs` converts a user-supplied Firebase export into reviewed SQL for D1. It does not connect to Firebase or Cloudflare. Keep it until the historical statistics export has been imported and reconciled. Archived original UI/recovery files are retained offline as rollback evidence and are not part of the runtime.
 
-The Worker owns authoritative quiz and typed-mode rules, but the recovered classic quiz UI still contains legacy metadata/player-state orchestration and is not yet release-ready. The online blind-map UI has been moved to Worker room actions in the audit-fix branch. Do not deploy until the classic quiz UI is migrated and all multi-device tests pass.
+The Worker owns authoritative quiz and typed-mode rules. The recovered classic quiz UI uses a runtime adapter that disables legacy metadata/player-state writes and routes gameplay through typed Worker actions; full multi-device E2E verification is still required. The online blind-map UI has been moved to Worker room actions in the audit-fix branch. Do not deploy until the classic quiz UI is migrated and all multi-device tests pass.
 
 See [docs/current-status.md](docs/current-status.md) and [docs/architecture.md](docs/architecture.md).
 
