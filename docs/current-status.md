@@ -35,8 +35,8 @@ Last reviewed: 2026-11-09
 ## Verified CI and working branch
 
 - Isolated branch: `migration/full-cloudflare-cutover-2026-11-06`, based on `feature/persistent-player-identity`.
-- PR #6: https://github.com/tomasbohm98/ukaz-co-vis/pull/6 (open; do not deploy until CI and staging checks pass).
-- The latest CI run after the Worker quiz-rule hardening and category allowlist changes passed: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42213665637.
+- Merged audit-fix PR #6: https://github.com/tomasbohm98/ukaz-co-vis/pull/6. The merge commit is 14c58926dfa55495b9e6a24f4cfb182d1bafd3da; post-merge CI and staging verification are still required.
+- The audit-fix PR CI passed on commit 9264ea9648cc32cc76f81eb536872a7d3ef5f440: https://github.com/tomasbohm98/ukaz-co-vis/actions/runs/42573754052. A separate post-merge check is running for the merge commit.
 - Regression coverage includes server-side sabotage charge consumption, Power Play consumption, blind-map reveal synchronization, manual quiz reveal scoring, ability-charge reset after a wrong answer, quiz-only risk/power actions and Worker-enforced category selection.
 - CI requires zero Firebase SDK/configuration references and zero `db.ref()` calls in the recovered UI. It syntax-checks the primary and recovered frontends and tests API URL normalization, per-room authorization, custom-question CRUD, classic room actions and the one-way D1 importer. The obsolete compatibility Worker is no longer built or tested.
 
