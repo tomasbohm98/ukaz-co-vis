@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { GameRoom } from "../worker.js";
 import worker from "../worker.js";
 import { handleStatsRequest } from "../stats.js";
+import { handleProfileRequest } from "../profile.js";
 
 function makeRoom() {
   const values = new Map();
@@ -969,4 +970,104 @@ test("left and kicked players do not consume active room capacity", async () => 
   assert.equal(response.status, 200);
   assert.equal((await response.json()).ok, true);
   assert.equal(room.testValues.get("room").players.length, 21);
+});
+
+
+test("profile PATCH rejects oversized JSON before issuing a profile update", async () => {
+  let profileWrites = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            async first() {
+              return sql.includes("SELECT i.player_id") ? { playerId: "player-1", displayName: "Player" } : null;
+            },
+            async run() {
+              if (sql.includes("UPDATE players SET display_name")) profileWrites++;
+              return { meta: { changes: 0 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  const payload = JSON.stringify({ displayName: "Player", extra: "x".repeat(17_000) });
+  const response = await handleProfileRequest(new Request("https://game.test/api/profile/me", {
+    method: "PATCH",
+    headers: { authorization: "Bearer " + "d".repeat(64), "content-type": "application/json", "content-length": String(new TextEncoder().encode(payload).length) },
+    body: payload
+  }), { DB: db });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_JSON");
+  assert.equal(profileWrites, 0);
+});
+
+test("profile PATCH rejects non-HTTPS avatar URLs", async () => {
+  let profileWrites = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            async first() {
+              return sql.includes("SELECT i.player_id") ? { playerId: "player-1", displayName: "Player" } : null;
+            },
+            async run() {
+              if (sql.includes("UPDATE players SET display_name")) profileWrites++;
+              return { meta: { changes: 0 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  const response = await handleProfileRequest(new Request("https://game.test/api/profile/me", {
+    method: "PATCH",
+    headers: { authorization: "Bearer " + "e".repeat(64), "content-type": "application/json" },
+    body: JSON.stringify({ displayName: "Player", avatarUrl: "javascript:alert(1)" })
+  }), { DB: db });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_AVATAR");
+  assert.equal(profileWrites, 0);
+});
+
+test("rivalry stats preserve two opponents with the same display name", async () => {
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            async first() {
+              if (sql.includes("SELECT i.player_id")) return { playerId: "self", displayName: "Me" };
+              if (sql.includes("SELECT p.display_name")) return {
+                display_name: "Me", games_played: 4, games_won: 2, total_points: 900,
+                best_score: 300, best_streak: 3, total_correct: 8, total_sabotages_used: 0,
+                map_games_played: 0, map_best_points: 0, map_best_hits: 0,
+                map_total_hits: 0, map_total_points: 0, updated_at: null
+              };
+              return null;
+            },
+            async all() {
+              if (sql.includes("SELECT category, played")) return { results: [] };
+              if (sql.includes("FROM rivalries")) return { results: [
+                { playerId: "opponent-1", displayName: "Alex", games: 2, wins: 1, losses: 1, ties: 0 },
+                { playerId: "opponent-2", displayName: "Alex", games: 3, wins: 2, losses: 1, ties: 0 }
+              ] };
+              return { results: [] };
+            },
+            async run() { return { meta: { changes: 0 } }; }
+          };
+        }
+      };
+    }
+  };
+  const response = await handleStatsRequest(new Request("https://game.test/api/stats/me", {
+    headers: { authorization: "Bearer " + "f".repeat(64) }
+  }), { DB: db });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(Object.keys(body.stats.rivalries).length, 2);
+  assert.ok(body.stats.rivalries["opponent-1"]);
+  assert.ok(body.stats.rivalries["opponent-2"]);
 });
