@@ -1,3 +1,6 @@
 [build]
   command = "node scripts/inject-cloudflare-api-url.mjs"
   publish = "frontend/legacy"
+
+[build.environment]
+  CLOUDFLARE_API_URL = "https://ukaz-co-vis-game.tomas-bohm98.workers.dev"
