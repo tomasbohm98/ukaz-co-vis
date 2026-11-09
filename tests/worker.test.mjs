@@ -307,10 +307,14 @@ test("leave and kick preserve the player record but remove them from active answ
   assert.equal(r.orderIds.includes(guest.id),false);
 });
 
-test("host cannot leave its own room and ordinary players cannot kick", async () => {
-  const {room}=makeRoom(), host=player("host"), guest=player("guest");
-  const r=state({players:[host,guest],hostPlayerId:host.id});
-  assert.equal((await room.act(r,{id:host.id,role:"host"},{type:"leave"})).error,"HOST_CANNOT_LEAVE");
+test("host can leave safely by transferring moderation to an active player", async () => {
+  const {room}=makeRoom(), host=player("host"), guest=player("guest");guest.tokenHash="b".repeat(64);
+  const r=state({players:[host,guest],hostPlayerId:host.id,hostHash:"a".repeat(64)});
+  const left=await room.act(r,{id:host.id,role:"host"},{type:"leave"});
+  assert.equal(left.result.hostTransferred,true);
+  assert.equal(r.hostPlayerId,guest.id);
+  assert.equal(r.hostHash,"b".repeat(64));
+  assert.equal(guest.tokenHash,null);
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
 });
 
