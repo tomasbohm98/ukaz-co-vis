@@ -41,6 +41,16 @@ checkJavaScript(appClient, "Primary Cloudflare client");
 
 const legacyHtml = fs.readFileSync("frontend/legacy/index.html", "utf8");
 const apiClient = fs.readFileSync("frontend/legacy/cloudflare-api.js", "utf8");
+const netlifyConfig = fs.readFileSync("netlify.toml", "utf8");
+const apiUrl = "https://ukaz-co-vis-game.tomas-bohm98.workers.dev";
+if (!netlifyConfig.includes('command = "node scripts/inject-cloudflare-api-url.mjs"')) {
+  throw new Error("Netlify build must inject the Cloudflare Worker URL");
+}
+if (!netlifyConfig.includes('CLOUDFLARE_API_URL = "' + apiUrl + '"')) {
+  throw new Error("Netlify must use the production Cloudflare Worker URL");
+}
+const injector = fs.readFileSync("scripts/inject-cloudflare-api-url.mjs", "utf8");
+checkJavaScript(injector, "Cloudflare API URL injection script");
 
 if (/firebase-(app|database)-compat\.js|firebase\.initializeApp|firebaseConfig/i.test(legacyHtml)) {
   throw new Error("Legacy frontend still contains Firebase SDK/configuration");
