@@ -495,15 +495,21 @@ test("bomb handoff follows the original turn order when the holder has already l
   assert.equal(next,"c");
 });
 
-test("stale host is handed over to the oldest active player", async () => {
+test("stale host is marked disconnected but moderator privileges are not silently transferred", async () => {
   const {room}=makeRoom(), host=player("host"), guest=player("guest");
-  const r=state({players:[host,guest],hostPlayerId:host.id,hostHash:"a".repeat(64),updatedAt:Date.now()-60000});
+  const originalHostHash="a".repeat(64), guestTokenHash="b".repeat(64);
+  const r=state({players:[host,guest],hostPlayerId:host.id,hostHash:originalHostHash,updatedAt:Date.now()-60000});
   host.lastSeenAt=Date.now()-60000;guest.lastSeenAt=Date.now();
-  guest.tokenHash="b".repeat(64);
+  guest.tokenHash=guestTokenHash;
   room.refreshPresence(r);
-  assert.equal(r.hostPlayerId,guest.id);
-  assert.equal(r.hostHash,guest.tokenHash===null?"b".repeat(64):r.hostHash);
-  assert.equal(guest.tokenHash,null);
+  assert.equal(host.connected,false);
+  assert.equal(r.hostPlayerId,host.id);
+  assert.equal(r.hostHash,originalHostHash);
+  assert.equal(guest.tokenHash,guestTokenHash);
+  const restored=await room.act(r,{id:host.id,role:"host"},{type:"heartbeat"});
+  assert.equal(restored.error,undefined);
+  assert.equal(host.connected,true);
+  assert.equal(r.hostPlayerId,host.id);
 });
 
 test("blind-map prompts are public but coordinates stay hidden until reveal", async () => {
@@ -773,4 +779,145 @@ test("drawing correct guess records both guesser and drawer points in the game l
     [guesser.id, 100, true],
     [drawer.id, 50, false]
   ]);
+});
+
+
+test("quiz answer index rejects coercible non-number values", async () => {
+  const {room}=makeRoom(), p=player(), r=state({players:[p]});
+  for (const answerIndex of [null, "", "0", true, 0.5]) {
+    const result=await room.act(r,{id:p.id,role:"host"},{type:"answer",answerIndex});
+    assert.equal(result.error,"INVALID_ANSWER",String(answerIndex));
+  }
+  assert.equal(p.score,0);
+  assert.equal(Object.keys(r.answers||{}).length,0);
+});
+
+test("Blind Map rejects coercible non-number coordinates", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"blind_map",players:[p],mapTarget:{name:"Target",coords:[50,14]},guesses:[]});
+  for (const [lat,lng] of [[null,14],["50",14],[50,"14"],[true,14],["",14]]) {
+    const result=await room.act(r,{id:p.id,role:"host"},{type:"map-guess",lat,lng});
+    assert.equal(result.error,"INVALID_COORDINATES");
+  }
+  assert.equal(r.guesses.length,0);
+  assert.equal(p.score,0);
+});
+
+test("risk stake rejects coercible and fractional values", async () => {
+  const {room}=makeRoom(), p=player(); p.score=200;
+  const r=state({players:[p],settings:{rounds:5,timeLimit:20,riskPoints:true}});
+  for (const stake of [null,"50",true,10.5,-1,201]) {
+    const result=await room.act(r,{id:p.id,role:"host"},{type:"set-risk",stake});
+    assert.equal(result.error,"INVALID_STAKE",String(stake));
+  }
+  assert.equal(p.riskStake,0);
+  const valid=await room.act(r,{id:p.id,role:"host"},{type:"set-risk",stake:50});
+  assert.equal(valid.error,undefined);
+  assert.equal(p.riskStake,50);
+});
+
+test("drawing strokes reject coercible coordinate and width values", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"drawing",players:[p],drawerId:p.id});
+  for (const points of [[{x:"0.5",y:0.5}],[{x:0.5,y:null}],[{x:true,y:0.5}],[{x:NaN,y:0.5}]]) {
+    const result=await room.act(r,{id:p.id,role:"host"},{type:"stroke",points});
+    assert.equal(result.error,"INVALID_STROKE");
+  }
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"stroke",points:[{x:0.5,y:0.5}],width:"4"})).error,"INVALID_STROKE");
+  assert.equal(r.strokes.length,0);
+  const valid=await room.act(r,{id:p.id,role:"host"},{type:"stroke",points:[{x:0.5,y:0.5}],width:4});
+  assert.equal(valid.error,undefined);
+});
+
+test("drawing drawer cannot guess and other players have a three-attempt limit", async () => {
+  const {room}=makeRoom(), drawer=player("drawer"), guesser=player("guesser");
+  const r=state({mode:"drawing",players:[drawer,guesser],drawerId:drawer.id,answer:"PRAHA",endsAt:Date.now()+20000,guesses:[]});
+  assert.equal((await room.act(r,{id:drawer.id,role:"host"},{type:"drawing-guess",text:"PRAHA"})).error,"DRAWER_CANNOT_GUESS");
+  for(let i=0;i<3;i++)assert.equal((await room.act(r,{id:guesser.id,role:"player"},{type:"drawing-guess",text:"wrong "+i})).error,undefined);
+  assert.equal((await room.act(r,{id:guesser.id,role:"player"},{type:"drawing-guess",text:"PRAHA"})).error,"GUESS_ATTEMPTS_EXHAUSTED");
+  assert.equal(guesser.score,0);
+});
+
+test("anagram limits guesses to three and awards a correct answer only once", async () => {
+  const {room}=makeRoom(), p=player();
+  const r=state({mode:"anagram",players:[p],answer:"ŽLUTÝ DŮM",endsAt:Date.now()+20000,guesses:[]});
+  for(let i=0;i<3;i++)assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"anagram-guess",text:"wrong "+i})).error,undefined);
+  assert.equal((await room.act(r,{id:p.id,role:"host"},{type:"anagram-guess",text:"zluty dum"})).error,"GUESS_ATTEMPTS_EXHAUSTED");
+  assert.equal(p.score,0);
+  const r2=state({mode:"anagram",players:[p],answer:"ŽLUTÝ DŮM",endsAt:Date.now()+20000,guesses:[]});
+  const correct=await room.act(r2,{id:p.id,role:"host"},{type:"anagram-guess",text:"zluty dum"});
+  assert.equal(correct.error,undefined);
+  assert.equal(p.score,100);
+  assert.equal((await room.act(r2,{id:p.id,role:"host"},{type:"anagram-guess",text:"zluty dum"})).error,"BAD_PHASE");
+  assert.equal(p.score,100);
+});
+
+test("drawing and anagram private prompts are visible only to the authorized drawer or after reveal", async () => {
+  const {room,values}=makeRoom(), drawer=player("drawer"), other=player("other");
+  const drawerToken="d".repeat(64), otherToken="e".repeat(64);
+  drawer.tokenHash=await room.hash(drawerToken); other.tokenHash=await room.hash(otherToken);
+  const r=state({mode:"drawing",phase:"playing",players:[drawer,other],drawerId:drawer.id,answer:"SECRET PROMPT",scrambled:"PROMPT SECRET"});
+  values.set("room",r);
+  const drawerState=await (await room.fetch(new Request("https://room/state",{headers:{Authorization:"Bearer "+drawerToken}}))).json();
+  const otherState=await (await room.fetch(new Request("https://room/state",{headers:{Authorization:"Bearer "+otherToken}}))).json();
+  assert.equal(drawerState.privatePrompt,"SECRET PROMPT");
+  assert.equal(drawerState.modeState.prompt,"SECRET PROMPT");
+  assert.equal(otherState.privatePrompt,null);
+  assert.equal(otherState.modeState.prompt,null);
+  assert.equal(otherState.revealedAnswer,null);
+  assert.equal(otherState.modeState.answer,null);
+});
+
+test("display token is read-only for every mutation action", async () => {
+  const {room,values}=makeRoom(), p=player("host"), hostToken="f".repeat(64), displayToken="9".repeat(64);
+  const r=state({players:[p],hostPlayerId:p.id,hostHash:await room.hash(hostToken),displayHash:await room.hash(displayToken)});
+  values.set("room",r);
+  for(const type of ["start","answer","map-guess","drawing-guess","anagram-guess","stroke","next","end","kick","pause","resume"]) {
+    const response=await room.fetch(new Request("https://room/action",{method:"POST",headers:{Authorization:"Bearer "+displayToken,"content-type":"application/json"},body:JSON.stringify({type,answerIndex:0,lat:50,lng:14,points:[{x:0,y:0}],text:"answer"})}));
+    assert.equal(response.status,403,type);
+    assert.equal((await response.json()).error,"DISPLAY_READ_ONLY",type);
+  }
+  assert.equal(r.phase,"playing");
+  assert.equal(p.score,0);
+});
+
+test("bomb wrong answers keep the original detonation deadline and correct answers pass the bomb", async () => {
+  const {room}=makeRoom(), a=player("a"), b=player("b");
+  const detonateAt=Date.now()+60000;
+  const r=state({mode:"bomb",players:[a,b],holderId:a.id,orderIds:[a.id,b.id],detonateAt,endsAt:detonateAt});
+  const wrongIndex=r.question.correct===0?1:0;
+  const wrong=await room.act(r,{id:a.id,role:"player"},{type:"answer",answerIndex:wrongIndex});
+  assert.equal(wrong.error,undefined);
+  assert.equal(r.holderId,a.id);
+  assert.equal(r.detonateAt,detonateAt);
+  assert.equal(r.endsAt,detonateAt);
+  const nextQuestion=r.question;
+  const correct=await room.act(r,{id:a.id,role:"player"},{type:"answer",answerIndex:nextQuestion.correct});
+  assert.equal(correct.error,undefined);
+  assert.equal(r.holderId,b.id);
+  assert.equal(r.detonateAt,detonateAt);
+  assert.equal(r.endsAt,detonateAt);
+});
+
+test("Blind Map hides submitted coordinates and earned points from other players until reveal", async () => {
+  const {room,values}=makeRoom(), a=player("a"), b=player("b");
+  const tokenA="a".repeat(64), tokenB="b".repeat(64);
+  a.tokenHash=await room.hash(tokenA); b.tokenHash=await room.hash(tokenB);
+  const r=state({mode:"blind_map",players:[a,b],mapTarget:{id:"target",name:"Target",coords:[50,14]},guesses:[],endsAt:Date.now()+20000});
+  values.set("room",r);
+  const guess=await room.act(r,{id:a.id,role:"player"},{type:"map-guess",lat:50,lng:14});
+  assert.equal(guess.error,undefined);
+  const before=await (await room.fetch(new Request("https://room/state",{headers:{Authorization:"Bearer "+tokenB}}))).json();
+  assert.equal(before.mapTarget,null);
+  assert.equal(Object.hasOwn(before.guesses[0],"lat"),false);
+  assert.equal(Object.hasOwn(before.guesses[0],"lng"),false);
+  assert.equal(Object.hasOwn(before.guesses[0],"points"),false);
+  assert.equal(before.players.find(x=>x.id==="a").score,0);
+  await room.act(r,{id:b.id,role:"player"},{type:"map-guess",lat:50.1,lng:14.1});
+  r.phase="reveal";
+  const after=await (await room.fetch(new Request("https://room/state",{headers:{Authorization:"Bearer "+tokenB}}))).json();
+  assert.equal(after.mapTarget.name,"Target");
+  assert.equal(typeof after.guesses[0].lat,"number");
+  assert.equal(typeof after.guesses[0].points,"number");
+  assert.ok(after.players.find(x=>x.id==="a").score>0);
 });
