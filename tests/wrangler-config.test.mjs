@@ -30,7 +30,7 @@ for (const path of configs) {
     assert.ok(hasLine('name = "GAME_ROOMS"'));
     assert.ok(hasLine('class_name = "GameRoom"'));
     assert.ok(hasLine("[[migrations]]"));
-    assert.ok(hasLine('new_classes = ["GameRoom"]'));
+    assert.ok(hasLine('new_sqlite_classes = ["GameRoom"]'));
   });
 }
 
