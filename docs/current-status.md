@@ -28,7 +28,7 @@ Last reviewed: 2026-11-09
 1. Migrate the recovered classic quiz UI from disabled classic-meta/classic-player actions to native Worker state/actions. The Worker has authoritative quiz primitives, but the old UI still writes legacy metadata/player state and therefore the complete classic game is not yet usable or cheat-resistant. Port and validate finale, duel, rematch and all special ability presentation.
 2. Finish and validate original mode workflows. Blind Map is now server-authoritative; TV presentation still lacks a dedicated display-only screen, and Drawing/Anagram/Bomb need complete multi-device UI verification.
 3. Reconcile D1 schema, identity/profile/statistics modules and all original counters. The historical player-statistics export has not been imported.
-4. Configure a real D1 database ID and binding in the intended Cloudflare environment. `worker/wrangler.toml` currently has no D1 binding; `worker/wrangler.staging.toml` contains a deliberate non-deployable placeholder until a real database is provisioned.
+4. Configure a real D1 database ID and binding in the intended Cloudflare environment. Both Wrangler configurations declare the `DB` D1 binding, but both `database_id` values remain deliberate non-deployable placeholders until real production and staging databases are provisioned.
 5. Run real Cloudflare integration and multi-device browser tests, including reconnects, timers, role boundaries, hidden answers/prompts and all game modes.
 6. Only after validation and explicit approval, deploy the verified release and perform the production cutover.
 
