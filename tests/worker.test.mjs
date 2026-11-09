@@ -706,3 +706,71 @@ test("readiness endpoint requires the persistent identity table", async () => {
   assert.equal(body.ok, false);
   assert.equal(body.checks.d1.error, "D1_SCHEMA_INCOMPLETE");
 });
+
+
+test("anagram correct guess records server-side result and increments persistent correct count", async () => {
+  const { room } = makeRoom();
+  const p = player("guess");
+  const r = state({
+    mode: "anagram",
+    phase: "playing",
+    players: [p],
+    answer: "ŽLUTÝ DŮM",
+    category: "Všeobecné",
+    endsAt: Date.now() + 20000,
+    guesses: [],
+    roundHistory: []
+  });
+  const result = await room.act(r, { id: p.id, role: "player" }, {
+    type: "anagram-guess",
+    text: "zluty dum"
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(p.score, 100);
+  assert.equal(p.correctCount, 1);
+  assert.equal(p.roundsPlayed, 1);
+  assert.equal(r.phase, "reveal");
+  assert.equal(r.winnerName, p.name);
+  assert.deepEqual(r.roundHistory[0], {
+    round: 1,
+    mode: "anagram",
+    playerId: p.id,
+    category: "Všeobecné",
+    questionId: "anagram|zlutydum",
+    answered: true,
+    correct: true,
+    pointsDelta: 100
+  });
+});
+
+test("drawing correct guess records both guesser and drawer points in the game ledger", async () => {
+  const { room } = makeRoom();
+  const drawer = player("drawer");
+  const guesser = player("guesser");
+  const r = state({
+    mode: "drawing",
+    phase: "playing",
+    players: [drawer, guesser],
+    drawerId: drawer.id,
+    answer: "PRAHA",
+    category: "Města",
+    endsAt: Date.now() + 20000,
+    guesses: [],
+    roundHistory: []
+  });
+  const result = await room.act(r, { id: guesser.id, role: "player" }, {
+    type: "drawing-guess",
+    text: "Praha"
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(guesser.score, 100);
+  assert.equal(guesser.correctCount, 1);
+  assert.equal(drawer.score, 50);
+  assert.equal(drawer.correctCount, undefined);
+  assert.equal(r.winnerName, guesser.name);
+  assert.equal(r.roundHistory.length, 2);
+  assert.deepEqual(r.roundHistory.map(x => [x.playerId, x.pointsDelta, x.correct]), [
+    [guesser.id, 100, true],
+    [drawer.id, 50, false]
+  ]);
+});
