@@ -162,38 +162,53 @@ test("five simulated players complete two full rounds in every authoritative gam
   }
 });
 
-test("five-player quiz exercises category voting, risk, second chance, pause/resume and early termination", async () => {
+test("five-player quiz exercises category voting, earned abilities, risk, pause/resume and early termination", async () => {
   const { room, players, act } = await createFivePlayerRoom();
   let state = await start(room, players, act, "quiz", {
-    rounds: 3,
+    rounds: 4,
     categoryVote: true,
     riskPoints: true,
     categories: []
   });
 
-  assert.equal(state.voteOptions.length > 0, true);
+  // Three complete correct rounds earn each player's special-ability charge.
+  for (let round = 1; round <= 3; round++) {
+    assert.equal(state.phase, "vote");
+    for (const player of players) {
+      await act(player, { type: "vote-category", category: state.voteOptions[0] });
+    }
+    await act(players[0], { type: "resolve-vote" });
+    state = await room.load();
+    for (const player of players) {
+      state = await room.load();
+      const p = state.players.find(x => x.id === player.id);
+      await act(player, { type: "answer", answerIndex: answerIndexFor(state, p, state.question.correct) });
+    }
+    state = await room.load();
+    assert.equal(state.phase, "reveal");
+    if (round < 3) {
+      await act(players[0], { type: "next" });
+      state = await room.load();
+    }
+  }
+
+  state = await room.load();
+  assert.ok(state.players.every(p => p.powerReady && p.powerCharge >= 3));
+  await act(players[0], { type: "next" });
+  state = await room.load();
+  assert.equal(state.phase, "vote");
   for (const player of players) {
     await act(player, { type: "vote-category", category: state.voteOptions[0] });
   }
   await act(players[0], { type: "resolve-vote" });
   state = await room.load();
-  assert.equal(state.phase, "playing");
 
-  // First complete round earns points and builds ability charge.
-  for (const player of players) {
-    state = await room.load();
-    const p = state.players.find(x => x.id === player.id);
-    await act(player, { type: "answer", answerIndex: answerIndexFor(state, p, state.question.correct) });
-  }
-  state = await room.load();
-  assert.equal(state.phase, "reveal");
-  await act(players[0], { type: "next" });
-
-  state = await room.load();
   const richPlayer = state.players.find(p => p.id === players[0].id);
   assert.ok(richPlayer.score > 0);
   await act(players[0], { type: "set-risk", stake: Math.min(100, richPlayer.score) });
   await act(players[1], { type: "activate-second-chance" });
+  await act(players[2], { type: "activate-power" });
+  await act(players[3], { type: "activate-shield" });
   await act(players[0], { type: "pause" });
   state = await room.load();
   assert.equal(state.phase, "paused");
@@ -201,7 +216,7 @@ test("five-player quiz exercises category voting, risk, second chance, pause/res
   state = await room.load();
   assert.equal(state.phase, "playing");
 
-  // Second-chance player submits a wrong answer, then a correct retry.
+  // Second-chance player submits a wrong answer, then retries correctly.
   const secondChanceState = await room.load();
   const secondChancePlayer = secondChanceState.players.find(p => p.id === players[1].id);
   const wrong = (secondChanceState.question.correct + 1) % secondChanceState.question.a.length;
@@ -215,16 +230,16 @@ test("five-player quiz exercises category voting, risk, second chance, pause/res
   for (const player of [players[0], players[2], players[3], players[4]]) {
     state = await room.load();
     const p = state.players.find(x => x.id === player.id);
-    const index = player.id === players[0].id
-      ? answerIndexFor(state, p, (state.question.correct + 1) % state.question.a.length)
-      : answerIndexFor(state, p, state.question.correct);
-    await act(player, { type: "answer", answerIndex: index });
+    const chosen = player.id === players[0].id
+      ? (state.question.correct + 1) % state.question.a.length
+      : state.question.correct;
+    await act(player, { type: "answer", answerIndex: answerIndexFor(state, p, chosen) });
   }
   state = await room.load();
   assert.equal(state.phase, "reveal");
   assert.equal(state.lastResult.results.length, 5);
+  assert.ok(state.players.find(p => p.id === players[2].id).powerPlays >= 1);
 
-  // Explicit moderator end is a supported terminal path.
   await act(players[0], { type: "end" });
   state = await room.load();
   assert.equal(state.status, "finished");
@@ -245,11 +260,13 @@ test("five-player room rejects unauthorized controls and duplicate submissions u
   const state = await room.load();
   const p = state.players.find(x => x.id === players[1].id);
   const index = answerIndexFor(state, p, state.question.correct);
-  const results = await Promise.all([
-    act(players[1], { type: "answer", answerIndex: index }),
-    act(players[1], { type: "answer", answerIndex: index })
-  ]);
-  assert.equal(results.filter(x => x.ok).length, 1);
-  assert.equal(results.filter(x => !x.ok).length, 1);
+  const rawResults = await Promise.all([1, 2].map(() => room.fetch(new Request("https://room/action", {
+    method: "POST",
+    headers: { "content-type": "application/json", Authorization: `Bearer ${players[1].token}` },
+    body: JSON.stringify({ type: "answer", answerIndex: index })
+  }))));
+  const payloads = await Promise.all(rawResults.map(async response => ({ status: response.status, body: await response.json() })));
+  assert.equal(payloads.filter(x => x.status === 200).length, 1);
+  assert.equal(payloads.filter(x => x.status === 409 && x.body.error === "ALREADY_ANSWERED").length, 1);
   assert.equal((await room.load()).answers[players[1].id] !== undefined, true);
 });
