@@ -1071,3 +1071,28 @@ test("rivalry stats preserve two opponents with the same display name", async ()
   assert.ok(body.stats.rivalries["opponent-1"]);
   assert.ok(body.stats.rivalries["opponent-2"]);
 });
+
+
+test("a stale disconnected player can rejoin a waiting room without a voluntary leave marker", async () => {
+  const room = makeRoom();
+  room.testValues.set("room", {
+    code: "ABC234", status: "waiting", phase: "lobby", hostPlayerId: "host",
+    players: [
+      { id: "host", name: "Host", connected: true, joinedAt: Date.now(), lastSeenAt: Date.now() },
+      { id: "guest", name: "Guest", connected: false, joinedAt: Date.now(), lastSeenAt: Date.now() - 60_000 }
+    ],
+    expiresAt: Date.now() + 60_000
+  });
+  const response = await room.fetch(new Request("https://room/join", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.12" },
+    body: JSON.stringify({ name: "Guest back", playerId: "guest" })
+  }));
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.rejoined, true);
+  assert.equal(body.playerId, "guest");
+  const saved = room.testValues.get("room").players.find(player => player.id === "guest");
+  assert.equal(saved.connected, true);
+  assert.equal(saved.leftAt, null);
+});
