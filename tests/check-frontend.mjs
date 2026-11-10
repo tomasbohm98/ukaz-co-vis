@@ -61,8 +61,11 @@ if (legacyHtml.includes('d.innerHTML = `<span class="shape">${SHAPES[i]}</span>$
 if (!legacyHtml.includes('d.innerHTML = `<span class="shape">${SHAPES[i]}</span>${escapeHtml(text)}`;')) {
   throw new Error("Host quiz must escape custom answer text before rendering");
 }
-if (!legacyHtml.includes('src="./cloudflare-api.js"')) {
+if (!legacyHtml.includes('src="/cloudflare-api.js"')) {
   throw new Error("Legacy frontend is missing its explicit Cloudflare API client");
+}
+if (!legacyHtml.includes('window.UKAZ_CLOUDFLARE_API_URL="https://ukaz-co-vis-game.tomas-bohm98.workers.dev"')) {
+  throw new Error("Legacy frontend must contain a safe production API URL fallback");
 }
 if (legacyHtml.includes("const QUESTIONS_BY_CAT = {") || legacyHtml.includes("Které pohoří je nejdelším souvislým horským pásmem na souši?")) {
   throw new Error("Legacy frontend still contains the server-side quiz question bank or answer-key source");
