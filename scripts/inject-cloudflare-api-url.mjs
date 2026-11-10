@@ -7,9 +7,13 @@ if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(apiUrl)) {
 }
 const file = resolve("frontend/legacy/index.html");
 const source = readFileSync(file, "utf8");
-const marker = 'window.UKAZ_CLOUDFLARE_API_URL="";';
-if (!source.includes(marker)) {
-  throw new Error("Cloudflare API URL injection marker was not found in frontend/legacy/index.html.");
+const assignment = /window\.UKAZ_CLOUDFLARE_API_URL\s*=\s*(["']).*?\1\s*;/;
+if (!assignment.test(source)) {
+  throw new Error("Cloudflare API URL configuration was not found in frontend/legacy/index.html.");
 }
-writeFileSync(file, source.replace(marker, "window.UKAZ_CLOUDFLARE_API_URL=" + JSON.stringify(apiUrl) + ";"), "utf8");
-console.log("Injected Cloudflare Worker URL into the frontend.");
+const output = source.replace(assignment, "window.UKAZ_CLOUDFLARE_API_URL=" + JSON.stringify(apiUrl) + ";");
+if (!output.includes("window.UKAZ_CLOUDFLARE_API_URL=" + JSON.stringify(apiUrl) + ";")) {
+  throw new Error("Cloudflare API URL injection verification failed.");
+}
+writeFileSync(file, output, "utf8");
+console.log("Verified Cloudflare Worker URL in the frontend:", apiUrl);
