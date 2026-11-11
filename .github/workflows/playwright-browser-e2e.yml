@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       base_url:
-        description: "Frontend URL to test (defaults to the production Netlify site)"
+        description: "Frontend URL to test (defaults to the checked-out branch served locally)"
         required: false
         default: "http://127.0.0.1:4173/"
         type: string
