@@ -114,6 +114,14 @@ test("host-only controls reject ordinary players", async () => {
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"end"})).error,"HOST_ONLY");
 });
+test("Bomba mode requires at least two active players before start", async () => {
+  const {room}=makeRoom(), host=player("host");
+  const r=state({status:"waiting",phase:"lobby",mode:null,players:[host],hostPlayerId:host.id,question:null,endsAt:null});
+  const result=await room.act(r,{id:host.id,role:"host"},{type:"start",mode:"bomb",settings:{rounds:8,timeLimit:60}});
+  assert.equal(result.error,"NEED_TWO_PLAYERS");
+  assert.equal(r.phase,"lobby");
+});
+
 test("bomb mode can advance from exploded phase and schedules the next deadline", async () => {
   const {room,alarms}=makeRoom(), p=player();
   const r=state({mode:"bomb",phase:"exploded",round:1,players:[p],settings:{rounds:5,timeLimit:20,riskPoints:false}});
