@@ -2926,7 +2926,7 @@ function renderPlayerEnd(players){
 
       const box = el('p-stats-box');
       box.style.display = 'block';
-      let html = `<b>📊 Tvoje uložené statistiky</b><br>Odehráno her: ${updated.gamesPlayed}<br>Nejlepší skóre: ${updated.bestScore} b.<br>Celkem správných odpovědí: ${updated.totalCorrect}<br><small>Výsledek právě dohrané klasické hry se zatím do profilu nezapočítává. Skórování této části ještě není ověřováno serverem.</small>`;
+      let html = `<b>📊 Tvoje uložené statistiky</b><br>Odehráno her: ${updated.gamesPlayed}<br>Nejlepší skóre: ${updated.bestScore} b.<br>Celkem správných odpovědí: ${updated.totalCorrect}<br><small>Výsledek hry vyhodnotil a uložil Cloudflare server. Statistiky jsou načtené z D1.</small>`;
       const rivalryList=Object.values(updated.rivalries||{}).sort((a,b)=>(b.games||0)-(a.games||0));
       if(rivalryList.length){ const r=rivalryList[0]; html += `<br><br><b>⚔️ Rivalita: ${escapeHtml(r.displayName)}</b><br>Vzájemné hry: ${r.games} · Výhry: ${r.wins||0} · Prohry: ${r.losses||0} · Remízy: ${r.ties||0}`; }
       if(unlockedNow.length){
