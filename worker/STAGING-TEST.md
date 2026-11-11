@@ -25,14 +25,13 @@ It prints `STAGING_API_URL=https://ukaz-co-vis-game-staging.<account>.workers.de
 
 ## Run the five-player game
 
-Open a second PowerShell window at the repository root:
+From the repository root, run the one-command test runner with the URL printed by the setup script:
 
 ```powershell
-npm install
-npx playwright install chromium
-$env:STAGING_API_URL = "PASTE_THE_STAGING_API_URL_HERE"
-npm run test:e2e:staging
+.\worker\scripts\run-staging-five-player.ps1 -StagingApiUrl "https://ukaz-co-vis-game-staging.YOUR-ACCOUNT.workers.dev"
 ```
+
+The runner validates the exact staging hostname and API readiness, installs the repository's Playwright dependencies and Chromium if needed, then runs the test. It restores the previous `STAGING_API_URL` environment variable afterward.
 
 The test creates five distinct identities (one host and four players), creates a room, joins all players, verifies that a non-host cannot start the game, starts a one-round quiz, submits one answer per player, rejects a duplicate answer, and checks the server-authoritative reveal and score settlement.
 
