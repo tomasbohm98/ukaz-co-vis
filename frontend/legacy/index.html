@@ -1349,7 +1349,7 @@ async function fetchStatsFor(name){
 
 /* ---------------- SOUND & HAPTICS ---------------- */
 let soundMuted = false;
-try{ soundMuted = localStorage.getItem('ukazCoNevisMuted') === '1'; }catch(e){}
+
 let audioCtx = null;
 function beep(freq=440, duration=120, type='sine'){
   if(soundMuted) return;
@@ -1372,7 +1372,7 @@ function updateSoundToggleBtn(){
 }
 document.getElementById('sound-toggle-btn').addEventListener('click', ()=>{
   soundMuted = !soundMuted;
-  try{ localStorage.setItem('ukazCoNevisMuted', soundMuted ? '1' : '0'); }catch(e){}
+
   updateSoundToggleBtn();
 });
 updateSoundToggleBtn();
@@ -1432,7 +1432,11 @@ async function loadCustomQuestionsFromCloudflare(){
   }
   customQuestions=migrated;
   customQuestionsReady=true;
-  try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+  try{
+    localStorage.removeItem('ukazCoNevisCustomQuestionsV1');
+    localStorage.removeItem('ukazCoNeVisCustomQuestionsV1');
+  }catch(e){}
+
   if(customQuestions.length)selectedCategories.add(CUSTOM_CATEGORY_NAME);
   renderCustomQLists();
   renderTopicPickers();
@@ -1646,8 +1650,18 @@ document.querySelectorAll('.back-link').forEach(b=>{ b.addEventListener('click',
 if(window.ukazCloudflareAPI && window.ukazCloudflareAPI.connected){
   window.ukazCloudflareAPI.health().then(()=>{
     const badge=el('conn-badge');badge.textContent='● online';badge.className='conn-badge ok';
-  }).catch(()=>{
+    return window.ukazCloudflareAPI.profile.me();
+  }).then(result=>{
+    const savedName=String(result?.profile?.displayName||'').trim();
+    if(savedName){
+      myName=savedName;
+      document.querySelectorAll('input[id*="name"]').forEach(input=>{
+        if(!input.value.trim() && /(?:host|solo|join|map|draw|ana).*name/i.test(input.id))input.value=savedName;
+      });
+    }
+  }).catch(error=>{
     const badge=el('conn-badge');badge.textContent='● offline';badge.className='conn-badge bad';
+    console.warn('Cloudflare profile:',error.message);
   });
 } else {
   el('conn-badge').textContent = '● nenastaveno'; el('conn-badge').className = 'conn-badge bad';
@@ -1758,7 +1772,7 @@ function renderCustomQLists(){
           customQuestions.splice(removedIndex,1);
           if(editingCustomQuestionIndex===removedIndex) editingCustomQuestionIndex=-1;
           else if(editingCustomQuestionIndex>removedIndex) editingCustomQuestionIndex--;
-          try{localStorage.setItem('ukazCoNeVisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+
           if(customQuestions.length===0)selectedCategories.delete(CUSTOM_CATEGORY_NAME);
           renderCustomQLists();renderTopicPickers();
         }catch(error){alert('Otázku se nepodařilo smazat: '+(error.message||'chyba serveru'));}
@@ -1808,7 +1822,7 @@ function setupCustomQuestionUI(prefix){
     }catch(error){errEl.textContent='Uložení do Cloudflare se nezdařilo: '+(error.message||'chyba serveru');return;}
     finally{addBtn.disabled=false;}
     editingCustomQuestionIndex=-1;
-    try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+
     selectedCategories.add(CUSTOM_CATEGORY_NAME);
     el(`${prefix}-cq-add`).textContent='PŘIDAT OTÁZKU';
 
@@ -1847,7 +1861,7 @@ function installCustomQuestionTransfer(prefix){
         saved.push({...q,id:created.id,category:CUSTOM_CATEGORY_NAME});
       }
       customQuestions.push(...saved); selectedCategories.add(CUSTOM_CATEGORY_NAME);
-      try{localStorage.setItem('ukazCoNeVisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+
       renderCustomQLists(); renderTopicPickers();
       alert(`Import dokončen. Přidáno ${saved.length} otázek; duplicitní byly přeskočeny.`);
     }catch(err){ alert('Import se nepodařil: '+(err.message||'neplatný JSON')); }
@@ -1871,7 +1885,7 @@ el('gm-host').addEventListener('click', () => createRoom());
 el('gm-solo').addEventListener('click', () => showScreen('solo-create-screen'));
 el('gm-join').addEventListener('click', () => showScreen('join-screen'));
 el('gm-map').addEventListener('click', () => {
-  const savedName = myName || localStorage.getItem('ukazCoNevisPlayerName') || '';
+  const savedName = myName || '';
   if (el('map-name-input')) el('map-name-input').value = savedName;
   if (el('map-online-name-input')) el('map-online-name-input').value = savedName;
   if (el('map-online-joinname-input')) el('map-online-joinname-input').value = savedName;
@@ -1968,7 +1982,7 @@ async function createRoom(){
   alert('Klasický online kvíz je dočasně vypnutý. Jeho klientská herní logika ještě není převedena na autoritativní Cloudflare engine. Použij samostatné serverové režimy.');
   return null;
   isHost = true; soloHostMode = false;
-  myName = (myName || localStorage.getItem('ukazCoNevisPlayerName') || 'Moderátor').trim();
+  myName = (myName || 'Moderátor').trim();
   const created = await window.ukazCloudflareAPI.createRoom(myName);
   roomCode = created.roomCode; myId = created.playerId;
   phase='lobby'; round=0; h_usedQuestionKeys=[]; h_lastCategory=null; h_createdAt=Date.now();
@@ -2989,7 +3003,7 @@ async function startBlindMapGame(){
     await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
     me={id:myId,name,avatar:selectedAvatar,score:0};latestPlayers=[me];mapOnlineCurrentState=null;mapOnlineStateKey="";mapOnlineGuessSubmitted=false;
     await window.ukazCloudflareAPI.room.start("blind_map",{rounds:10,timeLimit:180,mapCategory:mapOnlineSelectedCat});
-    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+
     watchMapOnlineRoom();
   }catch(error){
     console.error("Blind Map server start failed:",error);
@@ -3027,7 +3041,7 @@ async function mapOnlineCreate(){
     const created=await window.ukazCloudflareAPI.createRoom(name);
     mapOnlineCode=created.roomCode;roomCode=mapOnlineCode;myId=created.playerId;
     await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
-    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+
     me={id:myId,name,avatar:selectedAvatar,score:0};
     el("map-online-code-display").textContent=mapOnlineCode;renderQRCode("map-online-qr",joinUrlForCode(mapOnlineCode));showScreen("map-online-host-lobby-screen");watchMapOnlineRoom();
   }catch(error){err.textContent="Místnost se nepodařilo vytvořit: "+(error.message||"chyba serveru");}
@@ -3048,7 +3062,7 @@ el("map-online-join-btn").addEventListener("click",async()=>{
     const joined=await window.ukazCloudflareAPI.joinRoom(code,name);
     roomCode=code;mapOnlineCode=code;myId=joined.playerId;myName=name;
     await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
-    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+
     me={id:myId,name,avatar:selectedAvatar,score:0};
     el("map-online-player-code-display").textContent=roomCode;showScreen("map-online-player-lobby-screen");watchMapOnlineRoom();
   }catch(error){err.textContent="Připojení se nezdařilo: "+(error.message||"chyba serveru");}
@@ -3534,7 +3548,7 @@ async function attachClassicQuizListeners(code){
 }
 createRoom=async function(){
   if(!cloudflareReady)throw new Error("Cloudflare Worker není dostupný.");
-  isHost=true;soloHostMode=false;myName=(myName||localStorage.getItem("ukazCoNevisPlayerName")||"Moderátor").trim();
+  isHost=true;soloHostMode=false;myName=(myName||"Moderátor").trim();
   const created=await window.ukazCloudflareAPI.createRoom(myName);
   roomCode=created.roomCode;myId=created.playerId;phase="lobby";round=0;isKicked=false;everSeenSelf=false;
   me={id:myId,name:myName,avatar:selectedAvatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
