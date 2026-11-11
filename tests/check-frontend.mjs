@@ -34,6 +34,7 @@ function inlineScripts(html, label) {
   return scripts.length;
 }
 
+// Production frontend is Cloudflare-only; verify its view adapter and build-time assets.
 const appHtml = fs.readFileSync("frontend/index.html", "utf8");
 const appClient = fs.readFileSync("frontend/cloudflare-client.js", "utf8");
 if (!appHtml.includes('type="module"')) throw new Error("Primary frontend is missing its module script");
