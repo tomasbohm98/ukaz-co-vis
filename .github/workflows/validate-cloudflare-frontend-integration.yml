@@ -31,6 +31,7 @@ jobs:
           node --check worker/results.js
           node --check worker/stats.js
           node --check frontend/legacy/cloudflare-api.js
+          node --check frontend/legacy/bomb-mode.js
           node --check scripts/prepare-frontend-assets.mjs
           node --check scripts/inject-cloudflare-api-url.mjs
       - name: Validate frontend and Cloudflare API integration
