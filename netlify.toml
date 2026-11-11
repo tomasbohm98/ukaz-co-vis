@@ -1,5 +1,5 @@
 [build]
-  command = "node scripts/inject-cloudflare-api-url.mjs"
+  command = "npm install --prefix frontend/legacy --no-save --no-package-lock --ignore-scripts && node scripts/prepare-frontend-assets.mjs && node scripts/inject-cloudflare-api-url.mjs"
   publish = "frontend/legacy"
 
 [build.environment]
