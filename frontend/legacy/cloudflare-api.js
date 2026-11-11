@@ -4,7 +4,7 @@
   const configured=(window.UKAZ_CLOUDFLARE_API_URL||window.UKAZ_CLOUDFLARE_DB_URL||"").trim();
   const API=configured&&!configured.includes("__")&&/^https?:\/\//i.test(configured)?configured.replace(/\/+$/,""):"";
   const IDENTITY_KEY="ukaz-player-identity-v1";
-  let identityToken=null, roomToken=null, roomCode=null, roomTokens={}, displayTokens={};
+  let identityToken=null, identityPromise=null, roomToken=null, roomCode=null, roomTokens={}, displayTokens={};
   const subscriptions=new Map();
 
   async function request(path,{method="GET",body,token=roomToken}={}){
@@ -21,14 +21,19 @@
   }
   async function ensureIdentity(){
     if(identityToken)return identityToken;
-    let saved=null;try{saved=localStorage.getItem(IDENTITY_KEY)}catch{}
-    if(saved){
-      try{const resolved=await request("/api/identity",{method:"POST",token:saved});identityToken=resolved.identityToken;return identityToken;}
-      catch(error){if(!["INVALID_IDENTITY","UNAUTHORIZED"].includes(error.code))throw error;try{localStorage.removeItem(IDENTITY_KEY)}catch{}}
-    }
-    const created=await request("/api/identity",{method:"POST",token:null});
-    identityToken=created.identityToken;try{localStorage.setItem(IDENTITY_KEY,identityToken)}catch{}
-    return identityToken;
+    if(identityPromise)return identityPromise;
+    identityPromise=(async()=>{
+      let saved=null;try{saved=localStorage.getItem(IDENTITY_KEY)}catch{}
+      if(saved){
+        try{const resolved=await request("/api/identity",{method:"POST",token:saved});identityToken=resolved.identityToken;return identityToken;}
+        catch(error){if(!["INVALID_IDENTITY","UNAUTHORIZED"].includes(error.code))throw error;try{localStorage.removeItem(IDENTITY_KEY)}catch{}}
+      }
+      const created=await request("/api/identity",{method:"POST",token:null});
+      identityToken=created.identityToken;try{localStorage.setItem(IDENTITY_KEY,identityToken)}catch{}
+      return identityToken;
+    })();
+    try{return await identityPromise;}
+    finally{identityPromise=null;}
   }
   function setRoom(code,token,display=null){roomCode=code;roomToken=token;if(code&&token)roomTokens[code]=token;if(code&&display)displayTokens[code]=display;try{sessionStorage.setItem("ukaz-room-session-v1",JSON.stringify({code,token,rooms:roomTokens,displays:displayTokens}));}catch{}}
   function tokenFor(code){return roomTokens[code]||(code===roomCode?roomToken:null)}
