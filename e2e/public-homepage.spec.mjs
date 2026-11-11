@@ -12,7 +12,7 @@ const modes = [
 
 test("production game opens and exposes the expected game modes", async ({ page }) => {
   const pageErrors = [];
-  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("pageerror", error => pageErrors.push(error.stack || error.message));
 
   const response = await page.goto("/", { waitUntil: "domcontentloaded" });
   expect(response, "Netlify must return a document response").not.toBeNull();
@@ -55,7 +55,7 @@ test("five independent mobile player views can open without creating game rooms"
       contexts.push(context);
 
       const page = await context.newPage();
-      page.on("pageerror", error => pageErrors.push(`player-${player}: ${error.message}`));
+      page.on("pageerror", error => pageErrors.push(`player-${player}: ${error.stack || error.message}`));
 
       const response = await page.goto("/", { waitUntil: "domcontentloaded" });
       expect(response, `Player ${player} should receive a document`).not.toBeNull();
