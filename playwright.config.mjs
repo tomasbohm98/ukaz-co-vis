@@ -12,7 +12,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 8_000 },
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || "https://ukazcovis.netlify.app/",
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://127.0.0.1:4173/",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
@@ -35,5 +35,11 @@ export default defineConfig({
       }
     }
   ],
+  webServer: {
+    command: "node e2e/serve.mjs",
+    url: "http://127.0.0.1:4173/",
+    reuseExistingServer: !process.env.CI,
+    timeout: 10_000
+  },
   outputDir: "test-results"
 });
