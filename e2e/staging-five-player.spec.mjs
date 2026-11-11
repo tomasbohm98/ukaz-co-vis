@@ -5,7 +5,7 @@ const baseUrl = process.env.STAGING_API_URL;
 test("five independent players complete a real Cloudflare staging quiz round", async ({ request }) => {
   test.skip(!baseUrl, "Set STAGING_API_URL to the isolated staging Worker URL.");
   const parsed = new URL(baseUrl);
-  expect(parsed.hostname).toContain("staging");
+  expect(parsed.hostname.startsWith("ukaz-co-vis-game-staging.")).toBe(true);
   expect(parsed.hostname).toMatch(/\.workers\.dev$/);
   expect(parsed.hostname).not.toBe("ukaz-co-vis-game.tomas-bohm98.workers.dev");
 
