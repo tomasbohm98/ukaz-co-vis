@@ -27,6 +27,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Guard against production URL
         run: |
-          node --input-type=module -e "const u=new URL(process.env.STAGING_API_URL); if (!u.hostname.includes('staging') || !u.hostname.endsWith('.workers.dev') || u.hostname === 'ukaz-co-vis-game.tomas-bohm98.workers.dev') process.exit(1)"
+          node --input-type=module -e "const u=new URL(process.env.STAGING_API_URL); if (!u.hostname.startsWith('ukaz-co-vis-game-staging.') || !u.hostname.endsWith('.workers.dev') || u.hostname === 'ukaz-co-vis-game.tomas-bohm98.workers.dev') process.exit(1)"
       - name: Run five-player staging gameplay
         run: npx playwright test e2e/staging-five-player.spec.mjs --project=desktop-chromium
