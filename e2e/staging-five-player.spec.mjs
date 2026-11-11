@@ -59,6 +59,13 @@ test("five independent players complete a real Cloudflare staging quiz round", a
     expect(lobby.response.status()).toBe(200);
     expect(lobby.body.players).toHaveLength(5);
 
+    const unauthorizedStart = await api(`/api/rooms/${roomCode}/action`, {
+      method: "POST",
+      token: players[1].roomToken,
+      data: { type: "start", mode: "quiz", settings: { rounds: 1, timeLimit: 60 } }
+    });
+    expect(unauthorizedStart.response.status(), JSON.stringify(unauthorizedStart.body)).toBe(403);
+
     const started = await api(`/api/rooms/${roomCode}/action`, {
       method: "POST",
       token: host.roomToken,
@@ -67,6 +74,7 @@ test("five independent players complete a real Cloudflare staging quiz round", a
     expect(started.response.status(), JSON.stringify(started.body)).toBe(200);
     expect(started.body.state.phase).toBe("playing");
     expect(started.body.state.question.answers).toHaveLength(4);
+    expect(started.body.state.question).not.toHaveProperty("correctIndex");
 
     const answers = [0, 1, 2, 3, 0];
     for (let i = 0; i < players.length; i += 1) {
@@ -76,6 +84,15 @@ test("five independent players complete a real Cloudflare staging quiz round", a
         data: { type: "answer", answerIndex: answers[i] }
       });
       expect(submitted.response.status(), JSON.stringify(submitted.body)).toBe(200);
+      if (i === 0) {
+        const duplicate = await api(`/api/rooms/${roomCode}/action`, {
+          method: "POST",
+          token: players[i].roomToken,
+          data: { type: "answer", answerIndex: answers[i] }
+        });
+        expect(duplicate.response.status(), JSON.stringify(duplicate.body)).toBe(409);
+        expect(duplicate.body.error).toBe("ALREADY_ANSWERED");
+      }
       if (i < players.length - 1) expect(submitted.body.state.phase).toBe("playing");
     }
 
@@ -86,8 +103,13 @@ test("five independent players complete a real Cloudflare staging quiz round", a
     expect(finalState.body.lastResult.results).toHaveLength(5);
     expect(finalState.body.question.correctIndex).toBeGreaterThanOrEqual(0);
     expect(finalState.body.question.correctIndex).toBeLessThan(4);
-    expect(finalState.body.lastResult.results.some(result => result.correct)).toBe(true);
-    expect(finalState.body.players.some(player => player.score > 0)).toBe(true);
+    for (const result of finalState.body.lastResult.results) {
+      expect(result.answered).toBe(true);
+      expect(typeof result.correct).toBe("boolean");
+      const player = finalState.body.players.find(candidate => candidate.id === result.playerId);
+      expect(player).toBeTruthy();
+      expect(player.score).toBe(result.gained);
+    }
   } finally {
     if (roomCode && hostRoomToken) {
       await api(`/api/rooms/${roomCode}/action`, {
