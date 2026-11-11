@@ -9,7 +9,7 @@ on:
       base_url:
         description: "Frontend URL to test (defaults to the production Netlify site)"
         required: false
-        default: "https://ukazcovis.netlify.app/"
+        default: "http://127.0.0.1:4173/"
         type: string
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 15
     env:
       CI: "true"
-      PLAYWRIGHT_BASE_URL: ${{ inputs.base_url || 'https://ukazcovis.netlify.app/' }}
+      PLAYWRIGHT_BASE_URL: ${{ inputs.base_url || 'http://127.0.0.1:4173/' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
