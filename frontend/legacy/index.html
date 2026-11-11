@@ -1503,16 +1503,45 @@ function computeBadges(players, preFinalSnapshot){
 }
 
 /* ---------------- CLOUDFLARE DOMAIN API ---------------- */
+function classicMetaFromWorkerState(state){
+  if(!state||typeof state!=="object")return null;
+  const phaseMap={playing:"question",timeout:"reveal",round_end:"reveal"};
+  const phase=phaseMap[state.phase]||state.phase||"lobby";
+  const question=state.question?{
+    q:state.question.question,
+    a:Array.isArray(state.question.answers)?state.question.answers:[],
+    correct:Number.isInteger(state.question.correctIndex)?state.question.correctIndex:-1,
+    cat:state.question.category||state.category||""
+  }:null;
+  const nonce=[phase,state.round||0,state.questionStartedAt||0,
+    state.lastResult?.correctIndex??"",state.rematchCode||""].join(":");
+  return {
+    phase,round:Number(state.round)||0,nonce,
+    totalRounds:Number(state.settings?.rounds)||TOTAL_ROUNDS,
+    currentQuestion:question,
+    chosenCategory:state.category||question?.cat||null,
+    questionStartedAt:Number(state.questionStartedAt)||0,
+    isFinalRound:!!state.isFinalRound,
+    finalMultipliers:state.finalMultipliers||{},
+    secretCategoryEnabled:!!state.secretCategoryEnabled,
+    riskPointsEnabled:!!state.settings?.riskPoints,
+    duelFinalEnabled:!!state.settings?.duelFinal,
+    duelPlayerIds:Array.isArray(state.duelPlayerIds)?state.duelPlayerIds:[],
+    pausedFromPhase:state.phase==="paused"?"question":null,
+    pausedAt:Number(state.pausedAt)||0,
+    funFact:state.funFact||null,
+    badges:state.badges||{},
+    rematchCode:state.rematchCode||null,
+    endedEarly:!!state.endedEarly
+  };
+}
 let isKicked = false;
 async function setMeta(code, meta){
   return window.ukazCloudflareAPI.room.setClassicMeta(meta,code);
 }
 async function getMetaOnce(code){
-  try{return await window.ukazCloudflareAPI.room.classicMeta(code);}
-  catch(error){
-    const preview=await window.ukazCloudflareAPI.room.preview(code);
-    return preview.classicMeta;
-  }
+  const state=await window.ukazCloudflareAPI.room.state(code);
+  return classicMetaFromWorkerState(state);
 }
 async function setPlayer(code, pid, data){
   if(isKicked) return;
@@ -1552,7 +1581,7 @@ function ensureRoomWatch(code){
   roomWatchStop=window.ukazCloudflareAPI.room.watch((state,error)=>{
     if(error){console.warn("Cloudflare room sync:",error.message);return;}
     if(!state)return;
-    if(onClassicMeta&&state.classicMeta)onClassicMeta(state.classicMeta);
+    if(onClassicMeta)onClassicMeta(classicMetaFromWorkerState(state));
     const players=(state.players||[]).filter(p=>p.connected!==false).map(p=>({
       ...p,...(p.classicData||{}),id:p.id,name:p.classicData?.name||p.name,
       score:p.classicData?.score??p.score
@@ -3450,12 +3479,50 @@ async function loadQuizUnlocks(name){
 async function attachClassicQuizListeners(code){
   listenMeta(code,meta=>{
     if(!meta)return;
+    phase=meta.phase||phase;
+    round=Number(meta.round)||0;
+    currentQuestion=meta.currentQuestion||null;
+    questionStartedAt=Number(meta.questionStartedAt)||0;
+    chosenCategory=meta.chosenCategory||null;
+    h_lastCategory=meta.chosenCategory||h_lastCategory;
+    isFinalRound=!!meta.isFinalRound;
+    h_finalMultipliers=meta.finalMultipliers||{};
+    secretCategoryEnabled=!!meta.secretCategoryEnabled;
+    riskPointsEnabled=!!meta.riskPointsEnabled;
+    duelFinalEnabled=!!meta.duelFinalEnabled;
+    duelPlayerIds=Array.isArray(meta.duelPlayerIds)?meta.duelPlayerIds:[];
+    pausedFromPhase=meta.pausedFromPhase||"question";
+    pausedAt=Number(meta.pausedAt)||0;
+    h_endFact=meta.funFact||null;
+    h_endBadges=meta.badges||{};
+    myFinalMultiplier=isFinalRound?(h_finalMultipliers[myId]||1):1;
     const changed=meta.nonce!==myLastNonce;myLastNonce=meta.nonce;
     if(meta.rematchCode&&meta.rematchCode!==roomCode&&phase==="end"&&!isHost){joinRematch(meta.rematchCode);return;}
     if(changed){if(isHost)applyHostPhase();else applyPlayerPhase();}
   });
   listenPlayers(code,players=>{
     latestPlayers=players;
+    const self=players.find(p=>p.id===myId);
+    if(self&&me){
+      Object.assign(me,{
+        name:self.name,avatar:self.avatar||me.avatar,score:Number(self.score)||0,
+        streak:Number(self.streak)||0,bestStreak:Number(self.bestStreak)||0,
+        correctCount:Number(self.correctCount)||0,power:Number(self.powerCharge)||0,
+        powerReady:!!self.powerReady,powerPlayActive:!!self.powerPlayActive,
+        powerPlays:Number(self.powerPlays)||0,riskStake:Number(self.riskStake)||0,
+        lastAnsweredRound:Number(self.lastAnsweredRound??-1),
+        lastChoice:Number(self.lastChoice??-1),lastGained:Number(self.lastGained)||0,
+        lastCorrect:!!self.lastCorrect,fastestCorrectMs:self.fastestCorrectMs??null,
+        sabotagesUsed:Number(self.sabotagesUsed)||0,penalties:Number(self.penalties)||0,
+        secondChanceNextRound:!!self.secondChanceNextRound,
+        secondChanceUsedThisRound:!!self.secondChanceUsedThisRound,
+        secondChanceWrongIndex:self.secondChanceWrongIndex??null,
+        shieldNextRound:!!self.shieldNextRound,hiddenAnswerIndices:self.hiddenAnswerIndices||[],
+        timePenaltyRound:self.timePenaltyRound??null,timePenaltySeconds:Number(self.timePenaltySeconds)||0,
+        freezeRound:self.freezeRound??null,freezeTaps:Number(self.freezeTaps)||0,
+        freezeSolvedRound:self.freezeSolvedRound??null
+      });
+    }
     const stillHere=players.some(p=>p.id===myId);
     if(stillHere)everSeenSelf=true;else if(everSeenSelf&&phase!=="end"&&!isHost){showKickedScreen();return;}
     if(phase==="lobby"){if(isHost){if(soloHostMode){el("solo-count-badge").textContent=players.length+(players.length===1?" hráč připojen":" hráčů připojeno");el("solo-player-list").innerHTML=players.map(p=>'<div class="player-chip">'+avatarFigureHtml(p.avatar,"sm")+'<div class="pname">'+escapeHtml(p.name)+'</div>'+(p.id!==myId?'<button type="button" class="kick-btn" data-pid="'+p.id+'">✕</button>':"")+"</div>").join("");el("solo-player-list").querySelectorAll(".kick-btn").forEach(b=>b.addEventListener("click",()=>kickPlayer(b.dataset.pid)));}else renderHostLobbyList(players);}else renderPlayerLobbyList(players);}
