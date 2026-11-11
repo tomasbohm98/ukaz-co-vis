@@ -3390,28 +3390,7 @@ el('draw-guess-form').addEventListener('submit',ev=>{ev.preventDefault();drawSub
 /* ============================================================
    ONLINE PŘESMYČKY — samostatná party disciplína přes Cloudflare
    ============================================================ */
-const ANAGRAM_PROMPTS = [
- {word:'Pražský hrad',cat:'České památky'}, {word:'Karlův most',cat:'České památky'}, {word:'Ještěd',cat:'České památky'},
- {word:'Sněžka',cat:'Česká příroda'}, {word:'Říp',cat:'Česká příroda'}, {word:'Vltava',cat:'České řeky'},
- {word:'Brno',cat:'Česká města'}, {word:'Olomouc',cat:'Česká města'}, {word:'Litomyšl',cat:'Česká města'},
- {word:'Český Krumlov',cat:'České památky'}, {word:'Kutná Hora',cat:'České památky'}, {word:'Telč',cat:'České památky'},
- {word:'Karel IV',cat:'České osobnosti'}, {word:'Jan Žižka',cat:'České osobnosti'}, {word:'Tomáš Baťa',cat:'České osobnosti'},
- {word:'Václav Havel',cat:'České osobnosti'}, {word:'Emil Zátopek',cat:'Český sport'}, {word:'Martina Sáblíková',cat:'Český sport'},
- {word:'Jaromír Jágr',cat:'Český sport'}, {word:'Ester Ledecká',cat:'Český sport'}, {word:'Miloš Forman',cat:'Česká kultura'},
- {word:'Božena Němcová',cat:'Česká literatura'}, {word:'Karel Čapek',cat:'Česká literatura'}, {word:'Jan Neruda',cat:'Česká literatura'},
- {word:'Rusalka',cat:'Česká kultura'}, {word:'Prodaná nevěsta',cat:'Česká kultura'}, {word:'Krteček',cat:'České pohádky'},
- {word:'Pat a Mat',cat:'České pohádky'}, {word:'Večerníček',cat:'České pohádky'}, {word:'Spejbl a Hurvínek',cat:'České pohádky'},
- {word:'Tři oříšky pro Popelku',cat:'České filmy'}, {word:'Pelíšky',cat:'České filmy'}, {word:'Kolja',cat:'České filmy'},
- {word:'Obecná škola',cat:'České filmy'}, {word:'Samotáři',cat:'České filmy'}, {word:'Švejk',cat:'Česká literatura'},
- {word:'Česká koruna',cat:'České zajímavosti'}, {word:'Česká vlajka',cat:'České zajímavosti'}, {word:'Zlatá bula sicilská',cat:'České dějiny'},
- {word:'Sametová revoluce',cat:'České dějiny'}, {word:'Pražské jaro',cat:'České dějiny'}, {word:'První republika',cat:'České dějiny'},
- {word:'Velká pardubická',cat:'Český sport'}, {word:'Zlatá tretra',cat:'Český sport'}, {word:'Český lev',cat:'České symboly'},
- {word:'Pardubice',cat:'Česká města'}, {word:'Jindřichův Hradec',cat:'Česká města'}, {word:'Mikulov',cat:'Česká města'},
- {word:'Moravský kras',cat:'Česká příroda'}, {word:'Prachovské skály',cat:'Česká příroda'}, {word:'Bouzov',cat:'České památky'},
- {word:'Hluboká nad Vltavou',cat:'České památky'}, {word:'Lednice',cat:'České památky'}, {word:'Třebíč',cat:'České památky'},
- {word:'Škoda Favorit',cat:'České výrobky'}, {word:'Baťovy závody',cat:'České dějiny'}, {word:'Kofola',cat:'České výrobky'},
- {word:'Krtkův dort',cat:'České dobroty'}, {word:'Olomoucké tvarůžky',cat:'České dobroty'}, {word:'Větrník',cat:'České dobroty'}
-];
+
 let anaCode=null,anaId=genId(),anaName='',anaIsHost=false,anaMeta=null,anaPlayers={},anaGuessesCache=[];
 let anaStopWatch=null,anaTimerHandle=null;
 function anaDetach(){if(anaStopWatch){anaStopWatch();anaStopWatch=null;}if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}}
