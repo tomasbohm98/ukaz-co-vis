@@ -41,6 +41,17 @@ if (!appHtml.includes('type="module"')) throw new Error("Primary frontend is mis
 checkJavaScript(appClient, "Primary Cloudflare client");
 
 const legacyHtml = fs.readFileSync("frontend/legacy/index.html", "utf8");
+const bombClient = fs.readFileSync("frontend/legacy/bomb-mode.js", "utf8");
+checkJavaScript(bombClient, "Bomba mode controller");
+if (!legacyHtml.includes('id="gm-bomb"') || !legacyHtml.includes('src="/bomb-mode.js"')) {
+  throw new Error("Bomba mode must be reachable from the production frontend");
+}
+if (legacyHtml.includes("ANAGRAM_PROMPTS")) {
+  throw new Error("Anagram answers must remain server-side and must not ship in the browser");
+}
+if (!bombClient.includes('room.start("bomb"') || !bombClient.includes("room.answer(index)")) {
+  throw new Error("Bomba mode must use authoritative Cloudflare room actions");
+}
 const apiClient = fs.readFileSync("frontend/legacy/cloudflare-api.js", "utf8");
 const netlifyConfig = fs.readFileSync("netlify.toml", "utf8");
 const apiUrl = "https://ukaz-co-vis-game.tomas-bohm98.workers.dev";
