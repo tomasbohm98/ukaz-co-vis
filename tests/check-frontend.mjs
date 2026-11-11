@@ -48,7 +48,7 @@ if (!netlifyConfig.includes("scripts/prepare-frontend-assets.mjs") || !netlifyCo
 }
 const assetPreparer = fs.readFileSync("scripts/prepare-frontend-assets.mjs", "utf8");
 checkJavaScript(assetPreparer, "Frontend asset packaging script");
-for (const requiredAsset of ["qrcode-generator/qrcode.js", "leaflet/dist/leaflet.js", "leaflet/dist/leaflet.css", "@fontsource/anton", "@fontsource/manrope", "@fontsource/space-mono"]) {
+for (const requiredAsset of ["qrcode-generator/qrcode.js", "leaflet/dist/leaflet.js", "leaflet/dist/leaflet.css", "@fontsource/", '"anton", "manrope", "space-mono"' ]) {
   if (!assetPreparer.includes(requiredAsset)) throw new Error("Frontend asset packaging is missing " + requiredAsset);
 }
 if (!netlifyConfig.includes('CLOUDFLARE_API_URL = "' + apiUrl + '"')) {
