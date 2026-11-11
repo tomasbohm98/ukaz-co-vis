@@ -46,7 +46,7 @@ checkJavaScript(bombClient, "Bomba mode controller");
 if (!legacyHtml.includes('id="gm-bomb"') || !legacyHtml.includes('src="/bomb-mode.js"')) {
   throw new Error("Bomba mode must be reachable from the production frontend");
 }
-if (/localStorage\\.setItem\\(['"]ukazCoNevis(?:PlayerName|CustomQuestions|Muted)/.test(legacyHtml)) {
+if (/localStorage\.setItem\(['"]ukazCoNevis(?:PlayerName|CustomQuestions|Muted)/.test(legacyHtml)) {
   throw new Error("Player names, custom questions and game preferences must not be persisted in browser storage");
 }
 if (legacyHtml.includes("ANAGRAM_PROMPTS")) {
