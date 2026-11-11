@@ -601,6 +601,8 @@ html, body { width:100%; min-width:320px; min-height:100%; }
 .draw-clock{font-family:'Space Mono',monospace;font-weight:900;font-size:23px;color:var(--gold)}
 @media(max-width:520px){.draw-panel{padding:10px}#draw-canvas{height:42vh;min-height:220px}.draw-room-code{font-size:26px}}
 
+.bomb-pulse{font-size:clamp(54px,12vw,86px);line-height:1.1;animation:ukazBombPulse .85s ease-in-out infinite;filter:drop-shadow(0 0 16px rgba(255,85,85,.35));}
+@keyframes ukazBombPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 8px rgba(255,85,85,.25));}50%{transform:scale(1.09);filter:drop-shadow(0 0 26px rgba(255,65,65,.8));}}
 </style>
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
@@ -642,6 +644,7 @@ html, body { width:100%; min-width:320px; min-height:100%; }
       <button class="btn-secondary" id="gm-map" style="border-color:var(--blue); color:var(--blue);">🗺️ SLEPÁ MAPA ČESKA</button>
       <button class="btn-secondary" id="gm-draw" style="border-color:#ff77c8; color:#ff9ed8;">🎨 KRESLENÍ</button>
       <button class="btn-secondary" id="gm-anagram" style="border-color:#8ce1ff; color:#8ce1ff;">🔤 PŘESMYČKY</button>
+      <button class="btn-secondary" id="gm-bomb" style="border-color:#ff6b6b; color:#ff9a9a;">💣 BOMBA</button>
       <button class="btn-secondary" id="gm-badges" style="border-color:rgba(255,201,60,0.25);">🎖️ MOJE ODZNAKY</button>
     </div>
   </div>
@@ -1205,6 +1208,80 @@ html, body { width:100%; min-width:320px; min-height:100%; }
     <h2 style="font-family:'Anton',sans-serif;font-size:30px;margin:2px 0;color:#8ce1ff;">🏆 VÝSLEDKY PŘESMYČEK</h2>
     <div class="draw-panel" id="ana-final-scores" style="max-width:500px;"></div>
     <button class="btn-primary" id="ana-end-home-btn" style="max-width:280px;margin-top:8px;">ZPĚT DO MENU</button>
+  </div>
+
+  <!-- ONLINE BOMBA -->
+  <div class="screen form-screen draw-screen" id="bomb-setup-screen">
+    <span class="back-link" data-back="game-modes-screen">← zpět</span>
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Rychlá party disciplína</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:32px;margin:2px 0;color:#ff8585;">💣 BOMBA</h2>
+    <p class="brand-sub" style="max-width:420px;">Odpovídej rychle! Správná odpověď pošle bombu dalšímu hráči. Špatná odpověď ji nechá u tebe. Čas výbuchu se nezobrazuje.</p>
+    <div class="draw-panel" style="max-width:420px;">
+      <div class="field-label">Tvoje jméno</div>
+      <input class="text-input" id="bomb-name-input" maxlength="24" placeholder="Zadej své jméno">
+      <button class="btn-primary" id="bomb-create-btn" style="margin-top:10px;">➕ VYTVOŘIT MÍSTNOST</button>
+      <button class="btn-secondary" id="bomb-open-join-btn" style="margin-top:8px;">🔗 PŘIPOJIT SE KÓDEM</button>
+      <div class="draw-status" id="bomb-setup-error" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="screen form-screen draw-screen" id="bomb-join-screen">
+    <span class="back-link" data-back="bomb-setup-screen">← zpět</span>
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Připojení do místnosti Bomba</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:28px;margin:2px 0;color:#ff8585;">PŘIPOJIT SE</h2>
+    <div class="draw-panel" style="max-width:420px;">
+      <div class="field-label">Šestimístný kód</div>
+      <input class="text-input" id="bomb-join-code" maxlength="6" placeholder="ABCDEF" style="text-transform:uppercase;letter-spacing:5px;text-align:center;">
+      <div class="field-label" style="margin-top:10px;">Tvoje jméno</div>
+      <input class="text-input" id="bomb-join-name" maxlength="24" placeholder="Zadej své jméno">
+      <button class="btn-primary" id="bomb-join-btn" style="margin-top:10px;">PŘIPOJIT SE DO HRY</button>
+      <div class="draw-status" id="bomb-join-error" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="screen draw-screen" id="bomb-lobby-screen">
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Čekárna hry Bomba</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:30px;margin:2px 0;color:#ff8585;">KDO UDRŽÍ BOMBU?</h2>
+    <div class="draw-panel">
+      <div class="draw-status">Kód místnosti pošli ostatním hráčům</div>
+      <div class="draw-room-code" id="bomb-lobby-code">------</div>
+      <button class="btn-secondary" id="bomb-copy-code-btn">📋 KOPÍROVAT KÓD</button>
+      <div class="draw-status" id="bomb-lobby-status" style="margin-top:10px;">Čeká se na hráče…</div>
+      <div class="draw-players" id="bomb-lobby-players"></div>
+      <button class="btn-primary" id="bomb-start-btn" style="margin-top:8px;">💣 SPUSTIT BOMBU</button>
+      <button class="btn-secondary" id="bomb-lobby-exit-btn" style="margin-top:8px;">ZPĚT DO MENU</button>
+    </div>
+  </div>
+
+  <div class="screen draw-screen" id="bomb-game-screen">
+    <div style="width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <button class="btn-secondary" id="bomb-game-exit-btn" style="padding:8px 12px;">← MENU</button>
+      <div class="draw-status" id="bomb-round-label">Kolo 1 / 8</div>
+    </div>
+    <div class="draw-panel" style="max-width:760px;">
+      <div class="bomb-pulse" aria-hidden="true">💣</div>
+      <div class="brand-eyebrow" id="bomb-holder-label">BOMBA JE U…</div>
+      <div style="font-size:clamp(24px,5vw,40px);font-weight:1000;line-height:1.35;padding:12px 4px;" id="bomb-question">Čeká se na otázku…</div>
+      <div class="draw-status" id="bomb-status" role="status" aria-live="polite">Čekej na svůj tah.</div>
+      <div id="bomb-answers" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
+      <div class="draw-status" id="bomb-reveal" style="margin-top:12px;"></div>
+      <button class="btn-primary" id="bomb-next-btn" style="display:none;margin-top:12px;">DALŠÍ KOLO →</button>
+    </div>
+    <div class="draw-panel" style="max-width:760px;">
+      <div style="font-weight:900;margin-bottom:5px;">Průběžné pořadí</div>
+      <div id="bomb-game-scores"></div>
+    </div>
+  </div>
+
+  <div class="screen draw-screen" id="bomb-end-screen">
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Série dokončena</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:30px;margin:2px 0;color:#ff8585;">🏆 VÝSLEDKY BOMBY</h2>
+    <div class="draw-panel" id="bomb-final-scores" style="max-width:500px;"></div>
+    <button class="btn-primary" id="bomb-end-home-btn" style="max-width:280px;margin-top:8px;">ZPĚT DO MENU</button>
   </div>
 
   <!-- KICKED -->
