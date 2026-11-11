@@ -29,6 +29,12 @@ test("legacy API normalizes trailing slashes and exposes a working health reques
   assert.equal(calls[0].url,"https://worker.example/api/health");
 });
 
+test("concurrent profile and custom-question requests share one identity issuance",async()=>{
+  const {api,calls}=loadApi();
+  await Promise.all([api.profile.me(),api.customQuestions.list()]);
+  assert.equal(calls.filter(call=>call.url.endsWith("/api/identity")).length,1);
+});
+
 test("custom-question domain methods use identity auth and encoded resource paths",async()=>{
   const {api,calls,token}=loadApi();
   await api.customQuestions.list("Česká historie");
