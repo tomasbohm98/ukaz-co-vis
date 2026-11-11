@@ -1975,9 +1975,9 @@ el('gm-badges').addEventListener('click', () => {
   showScreen('badges-screen');
 });
 
-el('go-join').addEventListener('click', ()=> showScreen('join-screen'));
+el('go-join')?.addEventListener('click', ()=> showScreen('join-screen'));
 el('go-hof').addEventListener('click', ()=>{ if(!cloudflareReady) return; showScreen('hof-screen'); loadHallOfFame(); });
-el('go-badges').addEventListener('click', ()=>{ if(!cloudflareReady) return; showScreen('badges-screen'); });
+el('go-badges')?.addEventListener('click', ()=>{ if(!cloudflareReady) return; showScreen('badges-screen'); });
 el('badges-load-btn').addEventListener('click', loadMyBadges);
 el('badges-name-input').addEventListener('keydown', e=>{ if(e.key==='Enter') loadMyBadges(); });
 
@@ -2051,7 +2051,7 @@ async function loadHallOfFame(){
 
 el('hof-tab-quiz').addEventListener('click', ()=>{ currentHofTab='quiz'; loadHallOfFame(); });
 el('hof-tab-map').addEventListener('click', ()=>{ currentHofTab='map'; loadHallOfFame(); });
-el('go-solo').addEventListener('click', ()=> showScreen('solo-create-screen'));
+el('go-solo')?.addEventListener('click', ()=> showScreen('solo-create-screen'));
 
 /* ---------------- CREATE ROOM (host) ---------------- */
 async function createRoom(){
@@ -3039,7 +3039,7 @@ let mapOnlineActiveLayers = [];
 let mapOnlineGuessSubmitted = false;
 let mapOnlineTimerHandle = null;
 
-el('go-map').addEventListener('click', () => {
+el('go-map')?.addEventListener('click', () => {
   const savedName = myName || '';
   if (el('map-name-input')) el('map-name-input').value = savedName;
   if (el('map-online-name-input')) el('map-online-name-input').value = savedName;
@@ -3049,9 +3049,9 @@ el('go-map').addEventListener('click', () => {
   showScreen('map-mode-select-screen');
 });
 
-el('map-mode-solo').addEventListener('click', () => showScreen('map-menu-screen'));
-el('map-mode-online-create').addEventListener('click', () => showScreen('map-online-create-screen'));
-el('map-mode-online-join').addEventListener('click', () => showScreen('map-online-join-screen'));
+el('map-mode-solo')?.addEventListener('click', () => showScreen('map-menu-screen'));
+el('map-mode-online-create')?.addEventListener('click', () => showScreen('map-online-create-screen'));
+el('map-mode-online-join')?.addEventListener('click', () => showScreen('map-online-join-screen'));
 
 let mapOnlineSelectedCat = 'all';
 document.querySelectorAll('#map-online-cat-picker .map-cat-btn').forEach(btn => {
@@ -3124,9 +3124,9 @@ async function mapOnlineCreate(){
   }catch(error){err.textContent="Místnost se nepodařilo vytvořit: "+(error.message||"chyba serveru");}
   finally{btn.disabled=false;}
 }
-el("map-online-create-btn").addEventListener("click",mapOnlineCreate);
+el('map-online-create-btn')?.addEventListener("click",mapOnlineCreate);
 
-el("map-online-join-btn").addEventListener("click",async()=>{
+el('map-online-join-btn')?.addEventListener("click",async()=>{
   if(!cloudflareReady)return;
   const code=el("map-online-code-input").value.trim().toUpperCase(),name=el("map-online-joinname-input").value.trim(),err=el("map-online-join-error");err.textContent="";
   if(!/^[A-Z0-9]{6}$/.test(code)){err.textContent="Zadej platný šestimístný kód.";return;}
@@ -3153,7 +3153,7 @@ async function startMapOnlineNextRound(){
     else if(["reveal","timeout"].includes(mapOnlineCurrentState?.phase))await window.ukazCloudflareAPI.room.next();
   }catch(error){console.warn("Blind map round:",error);alert("Nepodařilo se pokračovat: "+(error.message||"chyba serveru"));}
 }
-el("map-online-start-btn").addEventListener("click",()=>{introFanfare();startMapOnlineNextRound();});
+el('map-online-start-btn')?.addEventListener("click",()=>{introFanfare();startMapOnlineNextRound();});
 
 function initLeafletMapOnlineIfNeeded(){
   if(!mapOnlineInstance){
