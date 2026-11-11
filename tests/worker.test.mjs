@@ -139,6 +139,25 @@ test("room state never exposes quiz answer key while a round is playing", async 
 });
 
 
+test("room state reveals the correct answer in each viewer's shuffled order only after reveal", async () => {
+  const {room,values}=makeRoom(), p=player(), token="f".repeat(64);
+  const r=state({players:[p],phase:"playing"});
+  r.hostHash=await room.hash(token);
+  p.answerOrder=[1,0];p.answerOrderRound=1;p.lastAnsweredRound=1;p.lastChoice=0;
+  values.set("room",r);
+
+  const playingResponse=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const playing=await playingResponse.json();
+  assert.equal(Object.hasOwn(playing.question,"correctIndex"),false);
+  assert.deepEqual(playing.question.answers,["no","yes"]);
+
+  r.phase="reveal";r.lastResult={correctIndex:0,answer:"yes",results:[]};values.set("room",r);
+  const revealResponse=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const revealed=await revealResponse.json();
+  assert.equal(revealed.question.correctIndex,1);
+  assert.equal(revealed.players[0].lastChoice,1);
+});
+
 test("quiz waits for every active player and then scores all submissions together", async () => {
   const {room}=makeRoom(), a=player("a"), b=player("b");
   const r=state({players:[a,b],hostPlayerId:a.id});
