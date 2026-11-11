@@ -1,8 +1,33 @@
 # Isolated Cloudflare staging and five-player test
 
-This staging environment is deliberately separate from production.
+This staging environment is deliberately separate from production. The production Worker and D1 database must not be used for these tests.
 
-## Provisioning (Windows PowerShell 5.1)
+## Recommended: run everything from a mobile phone
+
+The workflow `.github/workflows/staging-provision-and-five-player.yml` provisions the isolated staging D1 database if it does not exist, applies migrations, deploys the staging Worker, checks health/readiness, and runs the Playwright five-player gameplay test. It runs on GitHub-hosted infrastructure, so the phone only needs a browser; no PC, local Node.js, Wrangler login, or Playwright installation is required.
+
+### One-time setup from mobile
+
+1. In Cloudflare, open **My Profile → API Tokens → Create Token → Custom token**.
+2. Create an account-scoped token with only these permissions:
+   - **Account → Workers Scripts → Edit**
+   - **Account → D1 → Edit**
+   Select only the Cloudflare account used by this game. Do not use the Global API Key.
+3. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**:
+   - Name: `CLOUDFLARE_API_TOKEN`
+   - Secret: paste the token value.
+   Never paste the token into chat, a commit, or a workflow input.
+4. Open the repository's **Actions** tab.
+5. Select **Provision staging and run five-player E2E**, tap **Run workflow**, tick the staging-only confirmation, and start it.
+6. Open the run to follow each step. A successful run means the staging D1 and Worker are ready and the Playwright five-player test passed.
+
+The workflow uses the Cloudflare Account ID visible in the account dashboard for this project. It checks the staging Worker and database names and explicitly refuses the known production D1 ID. It never deploys the production Worker.
+
+### If GitHub Actions cannot be started
+
+Check that Actions are enabled for the repository and that the linked GitHub account has permission to run workflows. If Cloudflare rejects the token, recreate it with the two account permissions above and replace the repository secret.
+
+## Alternative: provision from Windows PowerShell
 
 From the repository root, with the `test/staging-five-player-e2e` branch checked out:
 
@@ -23,15 +48,7 @@ The script:
 
 It prints `STAGING_API_URL=https://ukaz-co-vis-game-staging.<account>.workers.dev` only after readiness succeeds.
 
-## Run the five-player game
-
-From the repository root, run the one-command test runner with the URL printed by the setup script:
-
-```powershell
-.\worker\scripts\run-staging-five-player.ps1 -StagingApiUrl "https://ukaz-co-vis-game-staging.YOUR-ACCOUNT.workers.dev"
-```
-
-The runner validates the exact staging hostname and API readiness, installs the repository's Playwright dependencies and Chromium if needed, then runs the test. It restores the previous `STAGING_API_URL` environment variable afterward.
+## Five-player test details
 
 The test creates five distinct identities (one host and four players), creates a room, joins all players, verifies that a non-host cannot start the game, starts a one-round quiz, submits one answer per player, rejects a duplicate answer, and checks the server-authoritative reveal and score settlement.
 
@@ -40,11 +57,8 @@ The test ends its room after assertions. Completed-game statistics are intention
 ## Safety
 
 - Do not copy the production D1 ID into the staging config.
-- Do not change `name` to `ukaz-co-vis-game`.
+- Do not change the staging Worker name to `ukaz-co-vis-game`.
 - Do not point `STAGING_API_URL` at the production Worker.
 - Do not merge or deploy the staging branch as production.
 - The staging Worker has its own Durable Object namespace because it is deployed as a separate Worker script.
-
-## GitHub Actions alternative
-
-The workflow `.github/workflows/staging-five-player-e2e.yml` can be started manually from Actions after staging is deployed. Supply the exact staging Worker URL printed by the setup script.
+- Keep the Cloudflare API token in GitHub repository secrets only; never expose it in logs, chat, workflow inputs, or source files.
