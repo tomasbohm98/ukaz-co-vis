@@ -601,6 +601,8 @@ html, body { width:100%; min-width:320px; min-height:100%; }
 .draw-clock{font-family:'Space Mono',monospace;font-weight:900;font-size:23px;color:var(--gold)}
 @media(max-width:520px){.draw-panel{padding:10px}#draw-canvas{height:42vh;min-height:220px}.draw-room-code{font-size:26px}}
 
+.bomb-pulse{font-size:clamp(54px,12vw,86px);line-height:1.1;animation:ukazBombPulse .85s ease-in-out infinite;filter:drop-shadow(0 0 16px rgba(255,85,85,.35));}
+@keyframes ukazBombPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 8px rgba(255,85,85,.25));}50%{transform:scale(1.09);filter:drop-shadow(0 0 26px rgba(255,65,65,.8));}}
 </style>
 <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
 <script src="./vendor/leaflet/leaflet.js"></script>
@@ -642,6 +644,7 @@ html, body { width:100%; min-width:320px; min-height:100%; }
       <button class="btn-secondary" id="gm-map" style="border-color:var(--blue); color:var(--blue);">🗺️ SLEPÁ MAPA ČESKA</button>
       <button class="btn-secondary" id="gm-draw" style="border-color:#ff77c8; color:#ff9ed8;">🎨 KRESLENÍ</button>
       <button class="btn-secondary" id="gm-anagram" style="border-color:#8ce1ff; color:#8ce1ff;">🔤 PŘESMYČKY</button>
+      <button class="btn-secondary" id="gm-bomb" style="border-color:#ff6b6b; color:#ff9a9a;">💣 BOMBA</button>
       <button class="btn-secondary" id="gm-badges" style="border-color:rgba(255,201,60,0.25);">🎖️ MOJE ODZNAKY</button>
     </div>
   </div>
@@ -1207,6 +1210,80 @@ html, body { width:100%; min-width:320px; min-height:100%; }
     <button class="btn-primary" id="ana-end-home-btn" style="max-width:280px;margin-top:8px;">ZPĚT DO MENU</button>
   </div>
 
+  <!-- ONLINE BOMBA -->
+  <div class="screen form-screen draw-screen" id="bomb-setup-screen">
+    <span class="back-link" data-back="game-modes-screen">← zpět</span>
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Rychlá party disciplína</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:32px;margin:2px 0;color:#ff8585;">💣 BOMBA</h2>
+    <p class="brand-sub" style="max-width:420px;">Odpovídej rychle! Správná odpověď pošle bombu dalšímu hráči. Špatná odpověď ji nechá u tebe. Čas výbuchu se nezobrazuje.</p>
+    <div class="draw-panel" style="max-width:420px;">
+      <div class="field-label">Tvoje jméno</div>
+      <input class="text-input" id="bomb-name-input" maxlength="24" placeholder="Zadej své jméno">
+      <button class="btn-primary" id="bomb-create-btn" style="margin-top:10px;">➕ VYTVOŘIT MÍSTNOST</button>
+      <button class="btn-secondary" id="bomb-open-join-btn" style="margin-top:8px;">🔗 PŘIPOJIT SE KÓDEM</button>
+      <div class="draw-status" id="bomb-setup-error" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="screen form-screen draw-screen" id="bomb-join-screen">
+    <span class="back-link" data-back="bomb-setup-screen">← zpět</span>
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Připojení do místnosti Bomba</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:28px;margin:2px 0;color:#ff8585;">PŘIPOJIT SE</h2>
+    <div class="draw-panel" style="max-width:420px;">
+      <div class="field-label">Šestimístný kód</div>
+      <input class="text-input" id="bomb-join-code" maxlength="6" placeholder="ABCDEF" style="text-transform:uppercase;letter-spacing:5px;text-align:center;">
+      <div class="field-label" style="margin-top:10px;">Tvoje jméno</div>
+      <input class="text-input" id="bomb-join-name" maxlength="24" placeholder="Zadej své jméno">
+      <button class="btn-primary" id="bomb-join-btn" style="margin-top:10px;">PŘIPOJIT SE DO HRY</button>
+      <div class="draw-status" id="bomb-join-error" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="screen draw-screen" id="bomb-lobby-screen">
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Čekárna hry Bomba</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:30px;margin:2px 0;color:#ff8585;">KDO UDRŽÍ BOMBU?</h2>
+    <div class="draw-panel">
+      <div class="draw-status">Kód místnosti pošli ostatním hráčům</div>
+      <div class="draw-room-code" id="bomb-lobby-code">------</div>
+      <button class="btn-secondary" id="bomb-copy-code-btn">📋 KOPÍROVAT KÓD</button>
+      <div class="draw-status" id="bomb-lobby-status" style="margin-top:10px;">Čeká se na hráče…</div>
+      <div class="draw-players" id="bomb-lobby-players"></div>
+      <button class="btn-primary" id="bomb-start-btn" style="margin-top:8px;">💣 SPUSTIT BOMBU</button>
+      <button class="btn-secondary" id="bomb-lobby-exit-btn" style="margin-top:8px;">ZPĚT DO MENU</button>
+    </div>
+  </div>
+
+  <div class="screen draw-screen" id="bomb-game-screen">
+    <div style="width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <button class="btn-secondary" id="bomb-game-exit-btn" style="padding:8px 12px;">← MENU</button>
+      <div class="draw-status" id="bomb-round-label">Kolo 1 / 8</div>
+    </div>
+    <div class="draw-panel" style="max-width:760px;">
+      <div class="bomb-pulse" aria-hidden="true">💣</div>
+      <div class="brand-eyebrow" id="bomb-holder-label">BOMBA JE U…</div>
+      <div style="font-size:clamp(24px,5vw,40px);font-weight:1000;line-height:1.35;padding:12px 4px;" id="bomb-question">Čeká se na otázku…</div>
+      <div class="draw-status" id="bomb-status" role="status" aria-live="polite">Čekej na svůj tah.</div>
+      <div id="bomb-answers" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;"></div>
+      <div class="draw-status" id="bomb-reveal" style="margin-top:12px;"></div>
+      <button class="btn-primary" id="bomb-next-btn" style="display:none;margin-top:12px;">DALŠÍ KOLO →</button>
+    </div>
+    <div class="draw-panel" style="max-width:760px;">
+      <div style="font-weight:900;margin-bottom:5px;">Průběžné pořadí</div>
+      <div id="bomb-game-scores"></div>
+    </div>
+  </div>
+
+  <div class="screen draw-screen" id="bomb-end-screen">
+    <img class="app-logo-img logo-mini" alt="logo">
+    <div class="brand-eyebrow">Série dokončena</div>
+    <h2 style="font-family:'Anton',sans-serif;font-size:30px;margin:2px 0;color:#ff8585;">🏆 VÝSLEDKY BOMBY</h2>
+    <div class="draw-panel" id="bomb-final-scores" style="max-width:500px;"></div>
+    <button class="btn-primary" id="bomb-end-home-btn" style="max-width:280px;margin-top:8px;">ZPĚT DO MENU</button>
+  </div>
+
   <!-- KICKED -->
   <div class="screen" id="kicked-screen" style="align-items:center; justify-content:center; text-align:center;">
     <img class="app-logo-img logo-mini" alt="logo">
@@ -1349,7 +1426,7 @@ async function fetchStatsFor(name){
 
 /* ---------------- SOUND & HAPTICS ---------------- */
 let soundMuted = false;
-try{ soundMuted = localStorage.getItem('ukazCoNevisMuted') === '1'; }catch(e){}
+
 let audioCtx = null;
 function beep(freq=440, duration=120, type='sine'){
   if(soundMuted) return;
@@ -1372,7 +1449,7 @@ function updateSoundToggleBtn(){
 }
 document.getElementById('sound-toggle-btn').addEventListener('click', ()=>{
   soundMuted = !soundMuted;
-  try{ localStorage.setItem('ukazCoNevisMuted', soundMuted ? '1' : '0'); }catch(e){}
+
   updateSoundToggleBtn();
 });
 updateSoundToggleBtn();
@@ -1432,7 +1509,11 @@ async function loadCustomQuestionsFromCloudflare(){
   }
   customQuestions=migrated;
   customQuestionsReady=true;
-  try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+  try{
+    localStorage.removeItem('ukazCoNevisCustomQuestionsV1');
+    localStorage.removeItem('ukazCoNeVisCustomQuestionsV1');
+  }catch(e){}
+
   if(customQuestions.length)selectedCategories.add(CUSTOM_CATEGORY_NAME);
   renderCustomQLists();
   renderTopicPickers();
@@ -1503,16 +1584,45 @@ function computeBadges(players, preFinalSnapshot){
 }
 
 /* ---------------- CLOUDFLARE DOMAIN API ---------------- */
+function classicMetaFromWorkerState(state){
+  if(!state||typeof state!=="object")return null;
+  const phaseMap={playing:"question",timeout:"reveal",round_end:"reveal"};
+  const phase=phaseMap[state.phase]||state.phase||"lobby";
+  const question=state.question?{
+    q:state.question.question,
+    a:Array.isArray(state.question.answers)?state.question.answers:[],
+    correct:Number.isInteger(state.question.correctIndex)?state.question.correctIndex:-1,
+    cat:state.question.category||state.category||""
+  }:null;
+  const nonce=[phase,state.round||0,state.questionStartedAt||0,
+    state.lastResult?.correctIndex??"",state.rematchCode||""].join(":");
+  return {
+    phase,round:Number(state.round)||0,nonce,
+    totalRounds:Number(state.settings?.rounds)||TOTAL_ROUNDS,
+    currentQuestion:question,
+    chosenCategory:state.category||question?.cat||null,
+    questionStartedAt:Number(state.questionStartedAt)||0,
+    isFinalRound:!!state.isFinalRound,
+    finalMultipliers:state.finalMultipliers||{},
+    secretCategoryEnabled:!!state.secretCategoryEnabled,
+    riskPointsEnabled:!!state.settings?.riskPoints,
+    duelFinalEnabled:!!state.settings?.duelFinal,
+    duelPlayerIds:Array.isArray(state.duelPlayerIds)?state.duelPlayerIds:[],
+    pausedFromPhase:state.phase==="paused"?"question":null,
+    pausedAt:Number(state.pausedAt)||0,
+    funFact:state.funFact||null,
+    badges:state.badges||{},
+    rematchCode:state.rematchCode||null,
+    endedEarly:!!state.endedEarly
+  };
+}
 let isKicked = false;
 async function setMeta(code, meta){
   return window.ukazCloudflareAPI.room.setClassicMeta(meta,code);
 }
 async function getMetaOnce(code){
-  try{return await window.ukazCloudflareAPI.room.classicMeta(code);}
-  catch(error){
-    const preview=await window.ukazCloudflareAPI.room.preview(code);
-    return preview.classicMeta;
-  }
+  const state=await window.ukazCloudflareAPI.room.state(code);
+  return classicMetaFromWorkerState(state);
 }
 async function setPlayer(code, pid, data){
   if(isKicked) return;
@@ -1552,7 +1662,7 @@ function ensureRoomWatch(code){
   roomWatchStop=window.ukazCloudflareAPI.room.watch((state,error)=>{
     if(error){console.warn("Cloudflare room sync:",error.message);return;}
     if(!state)return;
-    if(onClassicMeta&&state.classicMeta)onClassicMeta(state.classicMeta);
+    if(onClassicMeta)onClassicMeta(classicMetaFromWorkerState(state));
     const players=(state.players||[]).filter(p=>p.connected!==false).map(p=>({
       ...p,...(p.classicData||{}),id:p.id,name:p.classicData?.name||p.name,
       score:p.classicData?.score??p.score
@@ -1617,8 +1727,18 @@ document.querySelectorAll('.back-link').forEach(b=>{ b.addEventListener('click',
 if(window.ukazCloudflareAPI && window.ukazCloudflareAPI.connected){
   window.ukazCloudflareAPI.health().then(()=>{
     const badge=el('conn-badge');badge.textContent='● online';badge.className='conn-badge ok';
-  }).catch(()=>{
+    return window.ukazCloudflareAPI.profile.me();
+  }).then(result=>{
+    const savedName=String(result?.profile?.displayName||'').trim();
+    if(savedName){
+      myName=savedName;
+      document.querySelectorAll('input[id*="name"]').forEach(input=>{
+        if(!input.value.trim() && /(?:host|solo|join|map|draw|ana).*name/i.test(input.id))input.value=savedName;
+      });
+    }
+  }).catch(error=>{
     const badge=el('conn-badge');badge.textContent='● offline';badge.className='conn-badge bad';
+    console.warn('Cloudflare profile:',error.message);
   });
 } else {
   el('conn-badge').textContent = '● nenastaveno'; el('conn-badge').className = 'conn-badge bad';
@@ -1729,7 +1849,7 @@ function renderCustomQLists(){
           customQuestions.splice(removedIndex,1);
           if(editingCustomQuestionIndex===removedIndex) editingCustomQuestionIndex=-1;
           else if(editingCustomQuestionIndex>removedIndex) editingCustomQuestionIndex--;
-          try{localStorage.setItem('ukazCoNeVisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+
           if(customQuestions.length===0)selectedCategories.delete(CUSTOM_CATEGORY_NAME);
           renderCustomQLists();renderTopicPickers();
         }catch(error){alert('Otázku se nepodařilo smazat: '+(error.message||'chyba serveru'));}
@@ -1779,7 +1899,7 @@ function setupCustomQuestionUI(prefix){
     }catch(error){errEl.textContent='Uložení do Cloudflare se nezdařilo: '+(error.message||'chyba serveru');return;}
     finally{addBtn.disabled=false;}
     editingCustomQuestionIndex=-1;
-    try{localStorage.setItem('ukazCoNevisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+
     selectedCategories.add(CUSTOM_CATEGORY_NAME);
     el(`${prefix}-cq-add`).textContent='PŘIDAT OTÁZKU';
 
@@ -1818,7 +1938,7 @@ function installCustomQuestionTransfer(prefix){
         saved.push({...q,id:created.id,category:CUSTOM_CATEGORY_NAME});
       }
       customQuestions.push(...saved); selectedCategories.add(CUSTOM_CATEGORY_NAME);
-      try{localStorage.setItem('ukazCoNeVisCustomQuestionsV1',JSON.stringify(customQuestions));}catch(e){}
+
       renderCustomQLists(); renderTopicPickers();
       alert(`Import dokončen. Přidáno ${saved.length} otázek; duplicitní byly přeskočeny.`);
     }catch(err){ alert('Import se nepodařil: '+(err.message||'neplatný JSON')); }
@@ -1842,7 +1962,7 @@ el('gm-host').addEventListener('click', () => createRoom());
 el('gm-solo').addEventListener('click', () => showScreen('solo-create-screen'));
 el('gm-join').addEventListener('click', () => showScreen('join-screen'));
 el('gm-map').addEventListener('click', () => {
-  const savedName = myName || localStorage.getItem('ukazCoNevisPlayerName') || '';
+  const savedName = myName || '';
   if (el('map-name-input')) el('map-name-input').value = savedName;
   if (el('map-online-name-input')) el('map-online-name-input').value = savedName;
   if (el('map-online-joinname-input')) el('map-online-joinname-input').value = savedName;
@@ -1939,7 +2059,7 @@ async function createRoom(){
   alert('Klasický online kvíz je dočasně vypnutý. Jeho klientská herní logika ještě není převedena na autoritativní Cloudflare engine. Použij samostatné serverové režimy.');
   return null;
   isHost = true; soloHostMode = false;
-  myName = (myName || localStorage.getItem('ukazCoNevisPlayerName') || 'Moderátor').trim();
+  myName = (myName || 'Moderátor').trim();
   const created = await window.ukazCloudflareAPI.createRoom(myName);
   roomCode = created.roomCode; myId = created.playerId;
   phase='lobby'; round=0; h_usedQuestionKeys=[]; h_lastCategory=null; h_createdAt=Date.now();
@@ -2806,7 +2926,7 @@ function renderPlayerEnd(players){
 
       const box = el('p-stats-box');
       box.style.display = 'block';
-      let html = `<b>📊 Tvoje uložené statistiky</b><br>Odehráno her: ${updated.gamesPlayed}<br>Nejlepší skóre: ${updated.bestScore} b.<br>Celkem správných odpovědí: ${updated.totalCorrect}<br><small>Výsledek právě dohrané klasické hry se zatím do profilu nezapočítává. Skórování této části ještě není ověřováno serverem.</small>`;
+      let html = `<b>📊 Tvoje uložené statistiky</b><br>Odehráno her: ${updated.gamesPlayed}<br>Nejlepší skóre: ${updated.bestScore} b.<br>Celkem správných odpovědí: ${updated.totalCorrect}<br><small>Výsledek hry vyhodnotil a uložil Cloudflare server. Statistiky jsou načtené z D1.</small>`;
       const rivalryList=Object.values(updated.rivalries||{}).sort((a,b)=>(b.games||0)-(a.games||0));
       if(rivalryList.length){ const r=rivalryList[0]; html += `<br><br><b>⚔️ Rivalita: ${escapeHtml(r.displayName)}</b><br>Vzájemné hry: ${r.games} · Výhry: ${r.wins||0} · Prohry: ${r.losses||0} · Remízy: ${r.ties||0}`; }
       if(unlockedNow.length){
@@ -2920,7 +3040,7 @@ let mapOnlineGuessSubmitted = false;
 let mapOnlineTimerHandle = null;
 
 el('go-map').addEventListener('click', () => {
-  const savedName = myName || localStorage.getItem('ukazCoNevisPlayerName') || '';
+  const savedName = myName || '';
   if (el('map-name-input')) el('map-name-input').value = savedName;
   if (el('map-online-name-input')) el('map-online-name-input').value = savedName;
   if (el('map-online-joinname-input')) el('map-online-joinname-input').value = savedName;
@@ -2960,7 +3080,7 @@ async function startBlindMapGame(){
     await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
     me={id:myId,name,avatar:selectedAvatar,score:0};latestPlayers=[me];mapOnlineCurrentState=null;mapOnlineStateKey="";mapOnlineGuessSubmitted=false;
     await window.ukazCloudflareAPI.room.start("blind_map",{rounds:10,timeLimit:180,mapCategory:mapOnlineSelectedCat});
-    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+
     watchMapOnlineRoom();
   }catch(error){
     console.error("Blind Map server start failed:",error);
@@ -2998,7 +3118,7 @@ async function mapOnlineCreate(){
     const created=await window.ukazCloudflareAPI.createRoom(name);
     mapOnlineCode=created.roomCode;roomCode=mapOnlineCode;myId=created.playerId;
     await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
-    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+
     me={id:myId,name,avatar:selectedAvatar,score:0};
     el("map-online-code-display").textContent=mapOnlineCode;renderQRCode("map-online-qr",joinUrlForCode(mapOnlineCode));showScreen("map-online-host-lobby-screen");watchMapOnlineRoom();
   }catch(error){err.textContent="Místnost se nepodařilo vytvořit: "+(error.message||"chyba serveru");}
@@ -3019,7 +3139,7 @@ el("map-online-join-btn").addEventListener("click",async()=>{
     const joined=await window.ukazCloudflareAPI.joinRoom(code,name);
     roomCode=code;mapOnlineCode=code;myId=joined.playerId;myName=name;
     await window.ukazCloudflareAPI.room.action("profile",{name,avatar:selectedAvatar});
-    try{localStorage.setItem("ukazCoNevisPlayerName",name)}catch(e){}
+
     me={id:myId,name,avatar:selectedAvatar,score:0};
     el("map-online-player-code-display").textContent=roomCode;showScreen("map-online-player-lobby-screen");watchMapOnlineRoom();
   }catch(error){err.textContent="Připojení se nezdařilo: "+(error.message||"chyba serveru");}
@@ -3270,28 +3390,7 @@ el('draw-guess-form').addEventListener('submit',ev=>{ev.preventDefault();drawSub
 /* ============================================================
    ONLINE PŘESMYČKY — samostatná party disciplína přes Cloudflare
    ============================================================ */
-const ANAGRAM_PROMPTS = [
- {word:'Pražský hrad',cat:'České památky'}, {word:'Karlův most',cat:'České památky'}, {word:'Ještěd',cat:'České památky'},
- {word:'Sněžka',cat:'Česká příroda'}, {word:'Říp',cat:'Česká příroda'}, {word:'Vltava',cat:'České řeky'},
- {word:'Brno',cat:'Česká města'}, {word:'Olomouc',cat:'Česká města'}, {word:'Litomyšl',cat:'Česká města'},
- {word:'Český Krumlov',cat:'České památky'}, {word:'Kutná Hora',cat:'České památky'}, {word:'Telč',cat:'České památky'},
- {word:'Karel IV',cat:'České osobnosti'}, {word:'Jan Žižka',cat:'České osobnosti'}, {word:'Tomáš Baťa',cat:'České osobnosti'},
- {word:'Václav Havel',cat:'České osobnosti'}, {word:'Emil Zátopek',cat:'Český sport'}, {word:'Martina Sáblíková',cat:'Český sport'},
- {word:'Jaromír Jágr',cat:'Český sport'}, {word:'Ester Ledecká',cat:'Český sport'}, {word:'Miloš Forman',cat:'Česká kultura'},
- {word:'Božena Němcová',cat:'Česká literatura'}, {word:'Karel Čapek',cat:'Česká literatura'}, {word:'Jan Neruda',cat:'Česká literatura'},
- {word:'Rusalka',cat:'Česká kultura'}, {word:'Prodaná nevěsta',cat:'Česká kultura'}, {word:'Krteček',cat:'České pohádky'},
- {word:'Pat a Mat',cat:'České pohádky'}, {word:'Večerníček',cat:'České pohádky'}, {word:'Spejbl a Hurvínek',cat:'České pohádky'},
- {word:'Tři oříšky pro Popelku',cat:'České filmy'}, {word:'Pelíšky',cat:'České filmy'}, {word:'Kolja',cat:'České filmy'},
- {word:'Obecná škola',cat:'České filmy'}, {word:'Samotáři',cat:'České filmy'}, {word:'Švejk',cat:'Česká literatura'},
- {word:'Česká koruna',cat:'České zajímavosti'}, {word:'Česká vlajka',cat:'České zajímavosti'}, {word:'Zlatá bula sicilská',cat:'České dějiny'},
- {word:'Sametová revoluce',cat:'České dějiny'}, {word:'Pražské jaro',cat:'České dějiny'}, {word:'První republika',cat:'České dějiny'},
- {word:'Velká pardubická',cat:'Český sport'}, {word:'Zlatá tretra',cat:'Český sport'}, {word:'Český lev',cat:'České symboly'},
- {word:'Pardubice',cat:'Česká města'}, {word:'Jindřichův Hradec',cat:'Česká města'}, {word:'Mikulov',cat:'Česká města'},
- {word:'Moravský kras',cat:'Česká příroda'}, {word:'Prachovské skály',cat:'Česká příroda'}, {word:'Bouzov',cat:'České památky'},
- {word:'Hluboká nad Vltavou',cat:'České památky'}, {word:'Lednice',cat:'České památky'}, {word:'Třebíč',cat:'České památky'},
- {word:'Škoda Favorit',cat:'České výrobky'}, {word:'Baťovy závody',cat:'České dějiny'}, {word:'Kofola',cat:'České výrobky'},
- {word:'Krtkův dort',cat:'České dobroty'}, {word:'Olomoucké tvarůžky',cat:'České dobroty'}, {word:'Větrník',cat:'České dobroty'}
-];
+
 let anaCode=null,anaId=genId(),anaName='',anaIsHost=false,anaMeta=null,anaPlayers={},anaGuessesCache=[];
 let anaStopWatch=null,anaTimerHandle=null;
 function anaDetach(){if(anaStopWatch){anaStopWatch();anaStopWatch=null;}if(anaTimerHandle){clearInterval(anaTimerHandle);anaTimerHandle=null;}}
@@ -3450,12 +3549,50 @@ async function loadQuizUnlocks(name){
 async function attachClassicQuizListeners(code){
   listenMeta(code,meta=>{
     if(!meta)return;
+    phase=meta.phase||phase;
+    round=Number(meta.round)||0;
+    currentQuestion=meta.currentQuestion||null;
+    questionStartedAt=Number(meta.questionStartedAt)||0;
+    chosenCategory=meta.chosenCategory||null;
+    h_lastCategory=meta.chosenCategory||h_lastCategory;
+    isFinalRound=!!meta.isFinalRound;
+    h_finalMultipliers=meta.finalMultipliers||{};
+    secretCategoryEnabled=!!meta.secretCategoryEnabled;
+    riskPointsEnabled=!!meta.riskPointsEnabled;
+    duelFinalEnabled=!!meta.duelFinalEnabled;
+    duelPlayerIds=Array.isArray(meta.duelPlayerIds)?meta.duelPlayerIds:[];
+    pausedFromPhase=meta.pausedFromPhase||"question";
+    pausedAt=Number(meta.pausedAt)||0;
+    h_endFact=meta.funFact||null;
+    h_endBadges=meta.badges||{};
+    myFinalMultiplier=isFinalRound?(h_finalMultipliers[myId]||1):1;
     const changed=meta.nonce!==myLastNonce;myLastNonce=meta.nonce;
     if(meta.rematchCode&&meta.rematchCode!==roomCode&&phase==="end"&&!isHost){joinRematch(meta.rematchCode);return;}
     if(changed){if(isHost)applyHostPhase();else applyPlayerPhase();}
   });
   listenPlayers(code,players=>{
     latestPlayers=players;
+    const self=players.find(p=>p.id===myId);
+    if(self&&me){
+      Object.assign(me,{
+        name:self.name,avatar:self.avatar||me.avatar,score:Number(self.score)||0,
+        streak:Number(self.streak)||0,bestStreak:Number(self.bestStreak)||0,
+        correctCount:Number(self.correctCount)||0,power:Number(self.powerCharge)||0,
+        powerReady:!!self.powerReady,powerPlayActive:!!self.powerPlayActive,
+        powerPlays:Number(self.powerPlays)||0,riskStake:Number(self.riskStake)||0,
+        lastAnsweredRound:Number(self.lastAnsweredRound??-1),
+        lastChoice:Number(self.lastChoice??-1),lastGained:Number(self.lastGained)||0,
+        lastCorrect:!!self.lastCorrect,fastestCorrectMs:self.fastestCorrectMs??null,
+        sabotagesUsed:Number(self.sabotagesUsed)||0,penalties:Number(self.penalties)||0,
+        secondChanceNextRound:!!self.secondChanceNextRound,
+        secondChanceUsedThisRound:!!self.secondChanceUsedThisRound,
+        secondChanceWrongIndex:self.secondChanceWrongIndex??null,
+        shieldNextRound:!!self.shieldNextRound,hiddenAnswerIndices:self.hiddenAnswerIndices||[],
+        timePenaltyRound:self.timePenaltyRound??null,timePenaltySeconds:Number(self.timePenaltySeconds)||0,
+        freezeRound:self.freezeRound??null,freezeTaps:Number(self.freezeTaps)||0,
+        freezeSolvedRound:self.freezeSolvedRound??null
+      });
+    }
     const stillHere=players.some(p=>p.id===myId);
     if(stillHere)everSeenSelf=true;else if(everSeenSelf&&phase!=="end"&&!isHost){showKickedScreen();return;}
     if(phase==="lobby"){if(isHost){if(soloHostMode){el("solo-count-badge").textContent=players.length+(players.length===1?" hráč připojen":" hráčů připojeno");el("solo-player-list").innerHTML=players.map(p=>'<div class="player-chip">'+avatarFigureHtml(p.avatar,"sm")+'<div class="pname">'+escapeHtml(p.name)+'</div>'+(p.id!==myId?'<button type="button" class="kick-btn" data-pid="'+p.id+'">✕</button>':"")+"</div>").join("");el("solo-player-list").querySelectorAll(".kick-btn").forEach(b=>b.addEventListener("click",()=>kickPlayer(b.dataset.pid)));}else renderHostLobbyList(players);}else renderPlayerLobbyList(players);}
@@ -3467,7 +3604,7 @@ async function attachClassicQuizListeners(code){
 }
 createRoom=async function(){
   if(!cloudflareReady)throw new Error("Cloudflare Worker není dostupný.");
-  isHost=true;soloHostMode=false;myName=(myName||localStorage.getItem("ukazCoNevisPlayerName")||"Moderátor").trim();
+  isHost=true;soloHostMode=false;myName=(myName||"Moderátor").trim();
   const created=await window.ukazCloudflareAPI.createRoom(myName);
   roomCode=created.roomCode;myId=created.playerId;phase="lobby";round=0;isKicked=false;everSeenSelf=false;
   me={id:myId,name:myName,avatar:selectedAvatar,score:0,streak:0,bestStreak:0,power:0,powerReady:false,powerPlayActive:false,powerPlays:0,correctCount:0,lastAnsweredRound:-1,lastChoice:-1,lastGained:0,lastCorrect:false,sabotagesUsed:0,fastestCorrectMs:null};
@@ -3656,6 +3793,7 @@ joinRematch=async function(newCode){
 };
 
 </script>
+<script src="/bomb-mode.js"></script>
 
 </body>
 </html>

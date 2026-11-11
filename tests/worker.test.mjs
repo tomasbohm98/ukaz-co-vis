@@ -114,6 +114,14 @@ test("host-only controls reject ordinary players", async () => {
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"kick",playerId:host.id})).error,"HOST_ONLY");
   assert.equal((await room.act(r,{id:guest.id,role:"player"},{type:"end"})).error,"HOST_ONLY");
 });
+test("Bomba mode requires at least two active players before start", async () => {
+  const {room}=makeRoom(), host=player("host");
+  const r=state({status:"waiting",phase:"lobby",mode:null,players:[host],hostPlayerId:host.id,question:null,endsAt:null});
+  const result=await room.act(r,{id:host.id,role:"host"},{type:"start",mode:"bomb",settings:{rounds:8,timeLimit:60}});
+  assert.equal(result.error,"NEED_TWO_PLAYERS");
+  assert.equal(r.phase,"lobby");
+});
+
 test("bomb mode can advance from exploded phase and schedules the next deadline", async () => {
   const {room,alarms}=makeRoom(), p=player();
   const r=state({mode:"bomb",phase:"exploded",round:1,players:[p],settings:{rounds:5,timeLimit:20,riskPoints:false}});
@@ -138,6 +146,25 @@ test("room state never exposes quiz answer key while a round is playing", async 
   assert.equal(Object.hasOwn(body.question,"answer"),false);
 });
 
+
+test("room state reveals the correct answer in each viewer's shuffled order only after reveal", async () => {
+  const {room,values}=makeRoom(), p=player(), token="f".repeat(64);
+  const r=state({players:[p],phase:"playing"});
+  r.hostHash=await room.hash(token);
+  p.answerOrder=[1,0];p.answerOrderRound=1;p.lastAnsweredRound=1;p.lastChoice=0;
+  values.set("room",r);
+
+  const playingResponse=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const playing=await playingResponse.json();
+  assert.equal(Object.hasOwn(playing.question,"correctIndex"),false);
+  assert.deepEqual(playing.question.answers,["no","yes"]);
+
+  r.phase="reveal";r.lastResult={correctIndex:0,answer:"yes",results:[]};values.set("room",r);
+  const revealResponse=await room.fetch(new Request("https://room/state",{headers:{Authorization:`Bearer ${token}`}}));
+  const revealed=await revealResponse.json();
+  assert.equal(revealed.question.correctIndex,1);
+  assert.equal(revealed.players[0].lastChoice,1);
+});
 
 test("quiz waits for every active player and then scores all submissions together", async () => {
   const {room}=makeRoom(), a=player("a"), b=player("b");

@@ -34,17 +34,37 @@ function inlineScripts(html, label) {
   return scripts.length;
 }
 
+// Production frontend is Cloudflare-only; verify its view adapter and build-time assets.
 const appHtml = fs.readFileSync("frontend/index.html", "utf8");
 const appClient = fs.readFileSync("frontend/cloudflare-client.js", "utf8");
 if (!appHtml.includes('type="module"')) throw new Error("Primary frontend is missing its module script");
 checkJavaScript(appClient, "Primary Cloudflare client");
 
 const legacyHtml = fs.readFileSync("frontend/legacy/index.html", "utf8");
+const bombClient = fs.readFileSync("frontend/legacy/bomb-mode.js", "utf8");
+checkJavaScript(bombClient, "Bomba mode controller");
+if (!legacyHtml.includes('id="gm-bomb"') || !legacyHtml.includes('src="/bomb-mode.js"')) {
+  throw new Error("Bomba mode must be reachable from the production frontend");
+}
+if (/localStorage\.setItem\(['"]ukazCoNevis(?:PlayerName|CustomQuestions|Muted)/.test(legacyHtml)) {
+  throw new Error("Player names, custom questions and game preferences must not be persisted in browser storage");
+}
+if (legacyHtml.includes("ANAGRAM_PROMPTS")) {
+  throw new Error("Anagram answers must remain server-side and must not ship in the browser");
+}
+if (!bombClient.includes('room.start("bomb"') || !bombClient.includes("room.answer(index)")) {
+  throw new Error("Bomba mode must use authoritative Cloudflare room actions");
+}
 const apiClient = fs.readFileSync("frontend/legacy/cloudflare-api.js", "utf8");
 const netlifyConfig = fs.readFileSync("netlify.toml", "utf8");
 const apiUrl = "https://ukaz-co-vis-game.tomas-bohm98.workers.dev";
-if (!netlifyConfig.includes('command = "node scripts/inject-cloudflare-api-url.mjs"')) {
-  throw new Error("Netlify build must inject the Cloudflare Worker URL");
+if (!netlifyConfig.includes("scripts/prepare-frontend-assets.mjs") || !netlifyConfig.includes("scripts/inject-cloudflare-api-url.mjs")) {
+  throw new Error("Netlify build must package local assets and inject the Cloudflare Worker URL");
+}
+const assetPreparer = fs.readFileSync("scripts/prepare-frontend-assets.mjs", "utf8");
+checkJavaScript(assetPreparer, "Frontend asset packaging script");
+for (const requiredAsset of ["qrcode-generator/qrcode.js", "leaflet/dist/leaflet.js", "leaflet/dist/leaflet.css", "@fontsource/", '"anton", "manrope", "space-mono"' ]) {
+  if (!assetPreparer.includes(requiredAsset)) throw new Error("Frontend asset packaging is missing " + requiredAsset);
 }
 if (!netlifyConfig.includes('CLOUDFLARE_API_URL = "' + apiUrl + '"')) {
   throw new Error("Netlify must use the production Cloudflare Worker URL");
@@ -60,6 +80,15 @@ if (legacyHtml.includes('d.innerHTML = `<span class="shape">${SHAPES[i]}</span>$
 }
 if (!legacyHtml.includes('d.innerHTML = `<span class="shape">${SHAPES[i]}</span>${escapeHtml(text)}`;')) {
   throw new Error("Host quiz must escape custom answer text before rendering");
+}
+if (!legacyHtml.includes("function classicMetaFromWorkerState(state)")) {
+  throw new Error("Legacy quiz UI must translate authoritative Worker state into its view model");
+}
+if (legacyHtml.includes("state.classicMeta")) {
+  throw new Error("Legacy quiz UI must not depend on retired client-controlled classic metadata");
+}
+if (!legacyHtml.includes("phase=meta.phase||phase") || !legacyHtml.includes("const self=players.find(p=>p.id===myId)")) {
+  throw new Error("Legacy quiz UI must synchronize phase and current-player state from Cloudflare");
 }
 if (!legacyHtml.includes('src="/cloudflare-api.js"')) {
   throw new Error("Legacy frontend is missing its explicit Cloudflare API client");
