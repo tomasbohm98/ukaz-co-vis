@@ -1,0 +1,32 @@
+name: Staging five-player gameplay E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_api_url:
+        description: "Isolated staging Worker URL (must be a staging workers.dev hostname)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  five-player-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CI: "true"
+      STAGING_API_URL: ${{ inputs.staging_api_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Guard against production URL
+        run: |
+          node --input-type=module -e "const u=new URL(process.env.STAGING_API_URL); if (!u.hostname.includes('staging') || !u.hostname.endsWith('.workers.dev') || u.hostname === 'ukaz-co-vis-game.tomas-bohm98.workers.dev') process.exit(1)"
+      - name: Run five-player staging gameplay
+        run: npx playwright test e2e/staging-five-player.spec.mjs --project=desktop-chromium
