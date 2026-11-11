@@ -19,7 +19,7 @@ if ($Config -match '(?m)^database_id\s*=\s*"CREATE_D1_DATABASE_FIRST"') {
   if (-not $Match.Success) { throw "Could not safely extract D1 database ID. Output: $CreateOutput" }
   $DatabaseId = $Match.Groups[1].Value
   $Config = [regex]::Replace($Config, '(?m)^database_id\s*=\s*"CREATE_D1_DATABASE_FIRST"\s*$', "database_id = `"$DatabaseId`"")
-  [System.IO.File]::WriteAllText($ConfigPath, $Config, (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($ConfigPath, $Config, [System.Text.UTF8Encoding]::new($false))
   Write-Host "Saved staging D1 ID to wrangler.staging.toml."
 } else {
   Write-Host "Staging D1 ID already configured; reusing it."
