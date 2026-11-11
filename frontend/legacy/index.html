@@ -2963,7 +2963,7 @@ let mapOnlineGuessSubmitted = false;
 let mapOnlineTimerHandle = null;
 
 el('go-map').addEventListener('click', () => {
-  const savedName = myName || localStorage.getItem('ukazCoNevisPlayerName') || '';
+  const savedName = myName || '';
   if (el('map-name-input')) el('map-name-input').value = savedName;
   if (el('map-online-name-input')) el('map-online-name-input').value = savedName;
   if (el('map-online-joinname-input')) el('map-online-joinname-input').value = savedName;
