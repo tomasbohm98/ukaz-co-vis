@@ -1,0 +1,46 @@
+name: Validate Cloudflare frontend integration
+
+on:
+  push:
+    branches:
+      - integration/cloudflare-frontend-sync
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies and package local assets
+        run: |
+          npm install --prefix frontend/legacy --no-save --no-package-lock --ignore-scripts
+          node scripts/prepare-frontend-assets.mjs
+      - name: Check source syntax
+        run: |
+          node --check worker/worker.js
+          node --check worker/identity.js
+          node --check worker/profile.js
+          node --check worker/results.js
+          node --check worker/stats.js
+          node --check frontend/legacy/cloudflare-api.js
+          node --check scripts/prepare-frontend-assets.mjs
+          node --check scripts/inject-cloudflare-api-url.mjs
+      - name: Validate frontend and Cloudflare API integration
+        run: |
+          node tests/check-frontend.mjs
+          node --test tests/cloudflare-api.test.mjs
+      - name: Run authoritative gameplay and security tests
+        run: |
+          node --test tests/worker.test.mjs tests/five-player-simulation.test.mjs
+          node --test worker/tests/*.test.mjs
+      - name: Run D1 persistence, identity, statistics and config tests
+        run: |
+          node --test tests/results.test.mjs tests/identity.test.mjs tests/stats.test.mjs tests/wrangler-config.test.mjs
