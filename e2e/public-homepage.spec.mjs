@@ -10,7 +10,7 @@ const modes = [
   ["#gm-bomb", "BOMBA"]
 ];
 
-test("production game opens and exposes the expected game modes", async ({ page }) => {
+test("frontend app opens and exposes the expected game modes", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.stack || error.message));
 
@@ -40,7 +40,7 @@ test("production game opens and exposes the expected game modes", async ({ page 
   expect(pageErrors, "The page must not throw uncaught JavaScript errors").toEqual([]);
 });
 
-test("five independent mobile player views can open without creating game rooms", async ({ browser }) => {
+test("five independent mobile browser views can open without creating game rooms", async ({ browser }) => {
   const contexts = [];
   const pageErrors = [];
 
