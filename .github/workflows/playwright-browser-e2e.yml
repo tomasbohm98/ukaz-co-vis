@@ -1,6 +1,9 @@
 name: Playwright browser E2E
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -36,7 +39,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Run browser tests
         run: npm run test:e2e
       - name: Upload Playwright report, screenshots, videos and traces
