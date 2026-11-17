@@ -20,7 +20,7 @@ jobs:
   provision-and-test:
     if: inputs.confirm_staging_only
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 835b39477b810e74b4c3fee13e5d72a6
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-node@v4
         with:
@@ -70,7 +70,7 @@ jobs:
             DB_ID="$(node --input-type=commonjs -e '
               const fs=require("fs");
               const s=fs.readFileSync(process.argv[1],"utf8");
-              const m=s.match(/"(?:uuid|database_id)"\s*:\s*"([0-9a-f-]{36})"/i);
+              const m=s.match(/"(?:uuid|database_id)"\\s*:\\s*"([0-9a-f-]{36})"/i);
               if(m) process.stdout.write(m[1]);
             ' "$RUNNER_TEMP/d1-create.json")"
           fi
@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@${WRANGLER_VERSION} deploy --config worker/wrangler.staging.toml 2>&1 | tee "$RUNNER_TEMP/staging-deploy.log"
-          STAGING_API_URL="$(grep -Eo 'https://ukaz-co-vis-game-staging\.[a-zA-Z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/staging-deploy.log" | head -n1)"
+          STAGING_API_URL="$(grep -Eo 'https://ukaz-co-vis-game-staging\\.[a-zA-Z0-9.-]+\\.workers\\.dev' "$RUNNER_TEMP/staging-deploy.log" | head -n1)"
           test -n "$STAGING_API_URL" || { echo "::error::Could not determine the staging Worker URL."; exit 1; }
           echo "STAGING_API_URL=$STAGING_API_URL" >> "$GITHUB_ENV"
           echo "Staging Worker URL: $STAGING_API_URL"
@@ -112,9 +112,8 @@ jobs:
           set -euo pipefail
           node --input-type=module -e '
             const base=process.env.STAGING_API_URL;
-            const expected="ukaz-co-vis-game-staging.";
             const u=new URL(base);
-            if(!u.hostname.startsWith(expected)||!u.hostname.endsWith(".workers.dev")||u.hostname==="ukaz-co-vis-game.tomas-bohm98.workers.dev") throw new Error("Refusing non-staging hostname");
+            if(!u.hostname.startsWith("ukaz-co-vis-game-staging.")||!u.hostname.endsWith(".workers.dev")||u.hostname==="ukaz-co-vis-game.tomas-bohm98.workers.dev") throw new Error("Refusing non-staging hostname");
             for(const path of ["/api/health","/api/health/ready"]) {
               const r=await fetch(base+path);
               if(!r.ok) throw new Error(path+" returned HTTP "+r.status);
@@ -128,7 +127,7 @@ jobs:
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
 
-      - name: Run five-player gameplay and security test
+      - name: Run complete five-player gameplay and security suite
         env:
           CI: "true"
-        run: npx playwright test e2e/staging-five-player.spec.mjs --project=desktop-chromium
+        run: npx playwright test e2e/staging-five-player.spec.mjs e2e/staging-full-game.spec.mjs --project=desktop-chromium
