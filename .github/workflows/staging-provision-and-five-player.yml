@@ -70,7 +70,7 @@ jobs:
             DB_ID="$(node --input-type=commonjs -e '
               const fs=require("fs");
               const s=fs.readFileSync(process.argv[1],"utf8");
-              const m=s.match(/"(?:uuid|database_id)"\\s*:\\s*"([0-9a-f-]{36})"/i);
+              const m=s.match(/"(?:uuid|database_id)"\s*:\s*"([0-9a-f-]{36})"/i);
               if(m) process.stdout.write(m[1]);
             ' "$RUNNER_TEMP/d1-create.json")"
           fi
@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           npx --yes wrangler@${WRANGLER_VERSION} deploy --config worker/wrangler.staging.toml 2>&1 | tee "$RUNNER_TEMP/staging-deploy.log"
-          STAGING_API_URL="$(grep -Eo 'https://ukaz-co-vis-game-staging\\.[a-zA-Z0-9.-]+\\.workers\\.dev' "$RUNNER_TEMP/staging-deploy.log" | head -n1)"
+          STAGING_API_URL="$(grep -Eo 'https://ukaz-co-vis-game-staging\.[a-zA-Z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/staging-deploy.log" | head -n1)"
           test -n "$STAGING_API_URL" || { echo "::error::Could not determine the staging Worker URL."; exit 1; }
           echo "STAGING_API_URL=$STAGING_API_URL" >> "$GITHUB_ENV"
           echo "Staging Worker URL: $STAGING_API_URL"
