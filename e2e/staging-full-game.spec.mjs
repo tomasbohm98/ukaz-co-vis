@@ -1,8 +1,6 @@
 import { test, expect } from "@playwright/test";
 
 const baseUrl = process.env.STAGING_API_URL;
-const MODES = ["quiz", "blind_map", "drawing", "anagram", "bomb"];
-
 function stagingUrl() {
   test.skip(!baseUrl, "Set STAGING_API_URL to the isolated staging Worker URL.");
   const parsed = new URL(baseUrl);
@@ -34,7 +32,8 @@ async function createFivePlayerRoom(request, mode, settings = {}) {
     expect(createdIdentity.body.identityToken).toMatch(/^[a-f0-9]{64}$/i);
     players.push({
       name: i === 1 ? "QA Moderátor" : `QA Hráč ${i - 1}`,
-      identityToken: createdIdentity.body.identityToken
+      identityToken: createdIdentity.body.identityToken,
+      id: null
     });
   }
 
@@ -49,6 +48,7 @@ async function createFivePlayerRoom(request, mode, settings = {}) {
   expect(roomCode).toMatch(/^[A-Z0-9]{6}$/);
   expect(hostToken).toMatch(/^[a-f0-9]{64}$/i);
   players[0].roomToken = hostToken;
+  players[0].id = created.body.playerId;
 
   for (const player of players.slice(1)) {
     const joined = await api(`/api/rooms/${roomCode}/join`, {
@@ -58,12 +58,17 @@ async function createFivePlayerRoom(request, mode, settings = {}) {
     });
     expect(joined.response.status(), JSON.stringify(joined.body)).toBe(200);
     player.roomToken = joined.body.playerToken;
+    player.id = joined.body.playerId;
     expect(player.roomToken).toMatch(/^[a-f0-9]{64}$/i);
+    expect(player.id).toBeTruthy();
   }
 
   const lobby = await api(`/api/rooms/${roomCode}/state`, { token: hostToken });
   expect(lobby.response.status()).toBe(200);
   expect(lobby.body.players).toHaveLength(5);
+  for (const player of players) {
+    expect(lobby.body.players.some(candidate => candidate.id === player.id)).toBe(true);
+  }
 
   const start = await api(`/api/rooms/${roomCode}/action`, {
     method: "POST",
@@ -245,11 +250,13 @@ test("five players exercise bomb holder permissions, wrong answers and bomb tran
     expect(nonHolder.body.error).toBe("NOT_BOMB_HOLDER");
 
     let passed = false;
+    const attemptsByHolder = new Map();
     for (let attempt = 0; attempt < 30 && !passed; attempt += 1) {
       state = await game.state();
       const holder = game.players.find(player => player.id === state.holderId);
       expect(holder).toBeTruthy();
-      const answer = await game.action(holder, { type: "answer", answerIndex: attempt % 4 });
+      const answerIndex = attemptsByHolder.get(holder.id) || 0;
+      const answer = await game.action(holder, { type: "answer", answerIndex });
       expect(answer.response.status(), JSON.stringify(answer.body)).toBe(200);
       expect(typeof answer.body.result.correct).toBe("boolean");
       if (answer.body.result.correct) {
@@ -259,6 +266,7 @@ test("five players exercise bomb holder permissions, wrong answers and bomb tran
       } else {
         expect(answer.body.result.passed).toBe(false);
         expect(answer.body.result.holderId).toBe(holder.id);
+        attemptsByHolder.set(holder.id, (answerIndex + 1) % 4);
       }
     }
     expect(passed, "Bomb should transfer after a correct answer within the test window").toBe(true);
