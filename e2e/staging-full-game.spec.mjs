@@ -27,7 +27,14 @@ async function createFivePlayerRoom(request, mode, settings = {}) {
   };
 
   for (let i = 1; i <= 5; i += 1) {
-    const createdIdentity = await api("/api/identity", { method: "POST" });
+    // The Worker intentionally rate-limits identity creation to 10/IP/10s.
+    // Retry safely if another staging spec is creating identities concurrently.
+    let createdIdentity;
+    for (let retry = 0; retry < 3; retry += 1) {
+      createdIdentity = await api("/api/identity", { method: "POST" });
+      if (createdIdentity.response.status() !== 429) break;
+      await new Promise(resolve => setTimeout(resolve, 10_500));
+    }
     expect(createdIdentity.response.status(), JSON.stringify(createdIdentity.body)).toBe(200);
     expect(createdIdentity.body.identityToken).toMatch(/^[a-f0-9]{64}$/i);
     players.push({
