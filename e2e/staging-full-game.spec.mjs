@@ -115,7 +115,7 @@ test("five players complete a full authoritative quiz round with category voting
     expect(resolved.body.state.phase).toBe("playing");
     expect(resolved.body.state.question).not.toHaveProperty("correctIndex");
 
-    const denied = await game.action(game.players[1], { type: "reveal" });
+    const denied = await game.action(game.players[1], { type: "next" });
     expect(denied.response.status()).toBe(403);
 
     for (const player of game.players) {
