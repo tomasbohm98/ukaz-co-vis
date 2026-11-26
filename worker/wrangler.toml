@@ -14,7 +14,7 @@ name = "GAME_ROOMS"
 class_name = "GameRoom"
 
 [vars]
-ALLOWED_ORIGINS = "https://ukazcovis.netlify.app,http://localhost:3000,http://127.0.0.1:5500"
+ALLOWED_ORIGINS = "https://ukazcovis.netlify.app"
 
 # Candidate first registration only. Verify live namespace/migration history
 # before deploying; do not apply blindly to the production Worker.

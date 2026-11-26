@@ -1136,3 +1136,37 @@ test("readiness endpoint requires the persistent identity table", async () => {
   assert.equal(body.ok, false);
   assert.equal(body.checks.d1.error, "D1_SCHEMA_INCOMPLETE");
 });
+
+
+test("Worker rejects browser requests from origins outside the explicit allowlist", async () => {
+  const response = await worker.fetch(new Request("https://game.example/api/health", {
+    headers: { Origin: "https://attacker.example" },
+  }), { ALLOWED_ORIGINS: "https://ukazcovis.netlify.app" });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { ok: false, error: "ORIGIN_NOT_ALLOWED" });
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
+
+test("Worker permits the configured frontend origin and returns exact CORS origin", async () => {
+  const response = await worker.fetch(new Request("https://game.example/api/health", {
+    headers: { Origin: "https://ukazcovis.netlify.app" },
+  }), { ALLOWED_ORIGINS: "https://ukazcovis.netlify.app" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://ukazcovis.netlify.app");
+});
+
+test("Worker rejects malformed identity authorization instead of silently creating an anonymous identity", async () => {
+  const values = new Map();
+  const stub = { async fetch() { return Response.json({ ok: true }); } };
+  const env = {
+    ALLOWED_ORIGINS: "https://ukazcovis.netlify.app",
+    DB: { prepare(sql) { return { bind() { return this; }, async run() { return { meta: { changes: 1 } }; } }; } },
+    GAME_ROOMS: { idFromName() { return "rate"; }, get() { return stub; } },
+  };
+  const response = await worker.fetch(new Request("https://game.example/api/identity", {
+    method: "POST",
+    headers: { Authorization: "Bearer invalid-token" },
+  }), env);
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { ok: false, error: "INVALID_IDENTITY" });
+});
