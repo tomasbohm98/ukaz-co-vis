@@ -22,7 +22,19 @@ const RATE_WINDOW_MS = 10_000;
 const RATE_MAX = 400;
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const GAME_MODES = new Set(["quiz", "blind_map", "drawing", "anagram", "bomb"]);
-const JSON_HEADERS = {"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"};
+const JSON_HEADERS = {"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","cross-origin-resource-policy":"same-site"};
+function allowedOrigins(env){return new Set((env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean))}
+function originAllowed(req,env){const origin=req.headers.get("Origin");return !origin||allowedOrigins(env).has(origin)}
+async function recordSecurityEvent(env,req,eventType){
+ try{
+  if(!env.DB)return;
+  const ip=req.headers.get("CF-Connecting-IP")||"";
+  const salt=env.SECURITY_LOG_SALT;
+  const ipHash=ip&&salt?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(salt+":"+ip))).slice(0,16)).map(x=>x.toString(16).padStart(2,"0")).join(""):null;
+  await env.DB.prepare("INSERT INTO security_events (event_type,ip_hash,path,user_agent,cf_ray) VALUES (?1,?2,?3,?4,?5)")
+   .bind(eventType,ipHash,new URL(req.url).pathname,(req.headers.get("User-Agent")||"").slice(0,180),(req.headers.get("CF-Ray")||"").slice(0,80)).run();
+ }catch(error){console.error("security event logging failed");}
+}
 function json(data,status=200,extra={}){return new Response(JSON.stringify(data),{status,headers:{...JSON_HEADERS,...extra}})}
 function corsHeaders(req,env){const origin=req.headers.get("Origin");const allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean);const h={"access-control-allow-methods":"GET, POST, PUT, PATCH, DELETE, OPTIONS","access-control-allow-headers":"content-type, authorization","access-control-max-age":"86400","vary":"Origin"};if(origin&&allowed.includes(origin))h["access-control-allow-origin"]=origin;return h}
 function withCors(res,req,env){const h=new Headers(res.headers);for(const [k,v] of Object.entries(corsHeaders(req,env)))h.set(k,v);return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h})}
@@ -36,7 +48,7 @@ async function readinessCheck(env){
    if(Number(probe?.ok)!==1)throw new Error("D1 probe failed");
    const tableRows=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
    const tables=new Set((tableRows.results||[]).map(row=>row.name));
-   const requiredTables=["players","player_identities","player_stats","player_category_stats","games","game_players","game_round_results","rivalries","custom_questions","achievements","player_achievements","question_usage","migration_imports","game_completion_events"];
+   const requiredTables=["players","player_identities","player_stats","player_category_stats","games","game_players","game_round_results","rivalries","custom_questions","achievements","player_achievements","question_usage","migration_imports","game_completion_events","security_events"];
    const missingTables=requiredTables.filter(name=>!tables.has(name));
    const columnRows=await env.DB.prepare("PRAGMA table_info(player_stats)").all();
    const columns=new Set((columnRows.results||[]).map(row=>row.name));
@@ -58,8 +70,14 @@ async function readinessCheck(env){
  const ok=checks.d1.status==="ok"&&checks.durableObjects.status==="ok";
  return json({ok,service:"ukaz-co-vis-game",status:ok?"ready":"not_ready",apiVersion:API_VERSION,checks},ok?200:503);
 }
-async function route(req,env){const u=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req,env)});
- if(u.pathname==="/api/identity"&&req.method==="POST"){if(!env.DB||!env.GAME_ROOMS)return json({ok:false,error:"IDENTITY_STORAGE_UNAVAILABLE"},503);const ip=req.headers.get("CF-Connecting-IP")||"unknown";const limiter=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName("rate:identity:"+ip));const limited=await limiter.fetch("https://room/limit?max=10",{method:"POST"});if(limited.status===429)return json({ok:false,error:"RATE_LIMITED"},429);const token=(req.headers.get("Authorization")||"").match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||null;try{const result=await issueOrResolveIdentity(env.DB,token);return json({ok:true,...result})}catch(e){if(e.message==="INVALID_IDENTITY")return json({ok:false,error:"INVALID_IDENTITY"},401);throw e}}
+async function route(req,env){const u=new URL(req.url);
+ if(!originAllowed(req,env)){await recordSecurityEvent(env,req,"origin_rejected");return json({ok:false,error:"ORIGIN_NOT_ALLOWED"},403)}
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:corsHeaders(req,env)});
+ if(u.pathname==="/api/identity"&&req.method==="POST"){if(!env.DB||!env.GAME_ROOMS)return json({ok:false,error:"IDENTITY_STORAGE_UNAVAILABLE"},503);const ip=req.headers.get("CF-Connecting-IP")||"unknown";const limiter=env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName("rate:identity:"+ip));const limited=await limiter.fetch("https://room/limit?max=10",{method:"POST"});if(limited.status===429)return json({ok:false,error:"RATE_LIMITED"},429);const authorization=req.headers.get("Authorization");
+  const token=authorization?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1]||null;
+  if(authorization&&!token){await recordSecurityEvent(env,req,"malformed_identity_token");return json({ok:false,error:"INVALID_IDENTITY"},401)}
+  try{const result=await issueOrResolveIdentity(env.DB,token);return json({ok:true,...result})}
+  catch(e){if(e.message==="INVALID_IDENTITY"){await recordSecurityEvent(env,req,"invalid_identity_token");return json({ok:false,error:"INVALID_IDENTITY"},401)}throw e}}
  if(u.pathname==="/api/health/ready"){if(req.method!=="GET")return json({ok:false,error:"METHOD_NOT_ALLOWED"},405);return readinessCheck(env)}
  if(u.pathname==="/"||u.pathname==="/api/health")return json({ok:true,service:"ukaz-co-vis-game",status:"online",apiVersion:API_VERSION,engine:"cloudflare-durable-objects",authoritativeModes:[...GAME_MODES],questionCategories:Object.keys(QUESTIONS_BY_CAT).length,questionCount:allQuestions().length});
  if(u.pathname==="/api/version")return json({ok:true,apiVersion:API_VERSION});
