@@ -37,6 +37,19 @@ function inlineScripts(html, label) {
 // Production frontend is Cloudflare-only; verify its view adapter and build-time assets.
 const appHtml = fs.readFileSync("frontend/index.html", "utf8");
 const appClient = fs.readFileSync("frontend/cloudflare-client.js", "utf8");
+const tvHtml = fs.readFileSync("frontend/tv.html", "utf8");
+const tvScript = tvHtml.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
+if (!tvScript) throw new Error("Dedicated TV display is missing its module script");
+checkJavaScript(tvScript, "Dedicated TV display");
+if (!tvHtml.includes('params.get("room")') || !tvHtml.includes('params.get("token")')) {
+  throw new Error("TV display must read its room and display token from the URL fragment");
+}
+if (tvHtml.includes('"/action"') || tvHtml.includes(".action(")) {
+  throw new Error("TV display must remain read-only and must not send room actions");
+}
+if (!appHtml.includes('new URL("tv.html",location.href)')) {
+  throw new Error("Host test client must open the dedicated TV display");
+}
 if (!appHtml.includes('type="module"')) throw new Error("Primary frontend is missing its module script");
 checkJavaScript(appClient, "Primary Cloudflare client");
 

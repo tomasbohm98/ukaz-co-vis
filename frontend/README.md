@@ -23,6 +23,7 @@ The responsive stylesheet does not change game rules or backend behavior.
 ## Cloudflare multiplayer test client
 
 - `cloudflare-client.js` — authenticated API wrapper for the Worker.
+- `tv.html` — dedicated read-only TV studio for a room; it receives the display token in the URL fragment and polls the existing Worker state endpoint.
 - `cloudflare-test.html` — standalone multiplayer test UI.
 
 The test client creates rooms, joins by six-character code, polls public room state, starts supported modes, submits answers/guesses and displays server-authoritative scores. It is a test client, not a replacement for the complete game UI.
